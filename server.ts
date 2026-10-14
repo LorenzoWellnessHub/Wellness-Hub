@@ -48,6 +48,7 @@ interface DbState {
     title?: string;
     notes?: string;
   };
+  standardVisoDays?: number[];
   firstMonthFree?: boolean;
 }
 
@@ -399,6 +400,83 @@ function enrichPairInfo(bookings: Booking[]): Booking[] {
   return result;
 }
 
+function addDaysToDateStr(dateStr: string, daysToAdd: number): string {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length === 3) {
+    const [y, m, d] = parts.map(Number);
+    if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+      const dt = new Date(Date.UTC(y, m - 1, d + daysToAdd, 12, 0, 0));
+      const resY = dt.getUTCFullYear();
+      const resM = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const resD = String(dt.getUTCDate()).padStart(2, '0');
+      return `${resY}-${resM}-${resD}`;
+    }
+  }
+  return dateStr;
+}
+
+function getTodayDateStr(): string {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Rome',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    });
+    return formatter.format(new Date());
+  } catch (e) {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+}
+
+function isSlotInPast(dateStr: string, timeStr: string): boolean {
+  try {
+    const nowInRomeStr = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Europe/Rome',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).format(new Date()); // Returns "YYYY-MM-DD HH:mm:ss" in Rome time
+    const slotStr = `${dateStr} ${timeStr}:00`;
+    return slotStr < nowInRomeStr;
+  } catch (e) {
+    return false;
+  }
+}
+
+function getMondayOfWeek(baseDateStr?: string): string {
+  const baseStr = baseDateStr || getTodayDateStr();
+  const parts = baseStr.split('-');
+  if (parts.length === 3) {
+    const [y, m, d] = parts.map(Number);
+    if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      const dayOfWeek = dt.getUTCDay(); // 0 is Sun, 1 is Mon...
+      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+      return addDaysToDateStr(baseStr, diffToMonday);
+    }
+  }
+  return baseStr;
+}
+
+function getWeekDates(mondayStr: string): string[] {
+  if (!mondayStr) return [];
+  const dates: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    dates.push(addDaysToDateStr(mondayStr, i));
+  }
+  return dates;
+}
+
 function computeBookingsWithStatus(bookings: Booking[]): ComputedBooking[] {
   const enriched = enrichPairInfo(bookings);
 
@@ -492,13 +570,14 @@ app.get('/api/admin/config', (req, res) => {
     satispayUrl: db.satispayUrl || "+39 333 1234567",
     shakePartyConfig: db.shakePartyConfig || { date: '', time: '20:30', title: 'Shake Party Mensile', notes: '' },
     homConfig: db.homConfig || { time: '20:30', title: 'HOM - Herbalife Opportunity Meeting', notes: '' },
-    firstMonthFree: db.firstMonthFree !== undefined ? db.firstMonthFree : true
+    firstMonthFree: db.firstMonthFree !== undefined ? db.firstMonthFree : true,
+    standardVisoDays: Array.isArray(db.standardVisoDays) ? db.standardVisoDays : [0, 2, 4]
   });
 });
 
 // POST update admin configuration
 app.post('/api/admin/config', async (req, res) => {
-  const { adminPassword, maxFutureWeeks, regolamento, events, quotaAmount, iban, ibanHolder, paypalUrl, satispayUrl, shakePartyConfig, homConfig, firstMonthFree } = req.body;
+  const { adminPassword, maxFutureWeeks, regolamento, events, quotaAmount, iban, ibanHolder, paypalUrl, satispayUrl, shakePartyConfig, homConfig, firstMonthFree, standardVisoDays } = req.body;
   const db = readDb();
   
   if (adminPassword !== undefined) {
@@ -550,6 +629,10 @@ app.post('/api/admin/config', async (req, res) => {
 
   if (firstMonthFree !== undefined) {
     db.firstMonthFree = Boolean(firstMonthFree);
+  }
+
+  if (standardVisoDays !== undefined && Array.isArray(standardVisoDays)) {
+    db.standardVisoDays = standardVisoDays;
   }
 
   await writeDb(db);
@@ -1265,6 +1348,40 @@ app.delete('/api/slots/:id', async (req, res) => {
   res.json({ success: true });
 });
 
+// DELETE all slots for a specific date (both custom and standard)
+app.delete('/api/slots/day/:date', async (req, res) => {
+  const { date } = req.params;
+  const targetType = (req.query.treatmentType as string) || 'viso';
+
+  if (!date) {
+    return res.status(400).json({ error: 'Data richiesta' });
+  }
+
+  const db = readDb();
+  if (!db.disabledSlots) db.disabledSlots = [];
+
+  // Remove custom slots for this date & treatmentType
+  db.slots = db.slots.filter(s => !(s.date === date && s.treatmentType === targetType));
+
+  // Add all standard times to disabledSlots for this date so standard slots don't re-appear
+  const standardTimes = ['15:00', '17:00', '19:00', '10:00', '11:00', '11:30', '12:00', '14:00', '14:30', '16:00', '16:30', '18:00', '18:30'];
+  standardTimes.forEach(time => {
+    const slotId = `${targetType}_${date}_${time}`;
+    if (!db.disabledSlots!.includes(slotId)) {
+      db.disabledSlots!.push(slotId);
+    }
+  });
+
+  // Also remove bookings for this day and treatmentType
+  db.bookings = db.bookings.filter(b => {
+    const parts = b.slotId.split('_');
+    return !(parts[0] === targetType && parts[1] === date);
+  });
+
+  await writeDb(db);
+  res.json({ success: true, message: `Turni del giorno ${date} rimossi con successo.` });
+});
+
 // Diagnostic route to check Firebase connectivity and credentials on Vercel
 app.get('/api/diagnose', async (req, res) => {
   const mask = (s: string | undefined) => {
@@ -1325,18 +1442,12 @@ app.get('/api/schedule/summary', (req, res) => {
   const computedAllBookings = computeBookingsWithStatus(db.bookings);
 
   // 2. Generate date array for the week (Monday to Sunday)
-  const mondayDate = new Date(monday);
-  const weekDates: string[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(mondayDate);
-    d.setDate(mondayDate.getDate() + i);
-    weekDates.push(d.toISOString().split('T')[0]);
-  }
+  const weekDates = getWeekDates(monday);
 
   const resultSummaries: SlotSummary[] = [];
 
-  // Standard treatment slot configuration: Monday (0), Wednesday (2), Friday (4)
-  const standardDaysIdx = [0, 2, 4]; // Monday, Wednesday, Friday
+  // Standard treatment slot configuration (configurable by admin, defaults to Mon, Wed, Fri)
+  const standardDaysIdx = Array.isArray(db.standardVisoDays) ? db.standardVisoDays : [0, 2, 4];
   const standardTimes = ['15:00', '17:00', '19:00'];
   const treatmentTypes: TreatmentType[] = ['viso'];
 
@@ -1429,7 +1540,8 @@ app.get('/api/schedule/summary', (req, res) => {
     maxFutureWeeks: db.maxFutureWeeks !== undefined ? db.maxFutureWeeks : 2,
     members: db.members || [],
     shakePartyConfig: db.shakePartyConfig || { date: '', time: '20:30', title: 'Shake Party Mensile', notes: '' },
-    homConfig: db.homConfig || { time: '20:30', title: 'HOM - Herbalife Opportunity Meeting', notes: '' }
+    homConfig: db.homConfig || { time: '20:30', title: 'HOM - Herbalife Opportunity Meeting', notes: '' },
+    standardVisoDays: Array.isArray(db.standardVisoDays) ? db.standardVisoDays : [0, 2, 4]
   });
 });
 
@@ -1718,25 +1830,16 @@ app.get('/api/public-bookings/slots', (req, res) => {
   const maxFutureWeeks = db.maxFutureWeeks !== undefined ? db.maxFutureWeeks : 2;
   const limit = maxFutureWeeks === -1 ? 4 : maxFutureWeeks;
 
-  const today = new Date();
-  const day = today.getDay();
-  const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-  const currentMonday = new Date(today.getFullYear(), today.getMonth(), diff);
+  const todayStr = getTodayDateStr();
+  const currentMondayStr = getMondayOfWeek(todayStr);
 
   const availableSlots: any[] = [];
 
   for (let weekOffset = 0; weekOffset <= limit; weekOffset++) {
-    const mondayDate = new Date(currentMonday);
-    mondayDate.setDate(currentMonday.getDate() + weekOffset * 7);
-    
-    const weekDates: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(mondayDate);
-      d.setDate(mondayDate.getDate() + i);
-      weekDates.push(d.toISOString().split('T')[0]);
-    }
+    const mondayStr = addDaysToDateStr(currentMondayStr, weekOffset * 7);
+    const weekDates = getWeekDates(mondayStr);
 
-    const standardDaysIdx = [0, 2, 4];
+    const standardDaysIdx = Array.isArray(db.standardVisoDays) ? db.standardVisoDays : [0, 2, 4];
     const standardTimes = ['15:00', '17:00', '19:00'];
 
     standardDaysIdx.forEach(dayIdx => {
@@ -1751,8 +1854,7 @@ app.get('/api/public-bookings/slots', (req, res) => {
           return;
         }
 
-        const slotDateTime = new Date(`${dateStr}T${time}:00`);
-        if (slotDateTime.getTime() < Date.now()) return;
+        if (isSlotInPast(dateStr, time)) return;
 
         // Check if restricted and coach is not in the allowed list
         if (db.slotRestrictions && db.slotRestrictions[slotId]) {
@@ -1792,8 +1894,7 @@ app.get('/api/public-bookings/slots', (req, res) => {
 
           const isAlreadyAdded = availableSlots.some(s => s.slotId === slot.id);
           if (!isAlreadyAdded) {
-            const slotDateTime = new Date(`${slot.date}T${slot.time}:00`);
-            if (slotDateTime.getTime() < Date.now()) return;
+            if (isSlotInPast(slot.date, slot.time)) return;
 
             // Check if restricted and coach is not in the allowed list
             if (db.slotRestrictions && db.slotRestrictions[slot.id]) {

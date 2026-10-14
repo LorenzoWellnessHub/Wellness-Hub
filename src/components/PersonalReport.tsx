@@ -7,6 +7,7 @@ import {
   formatItalianDateWithYear,
   formatItalianMonth,
   parseBookingSlotId,
+  getTodayDateStr,
 } from '../utils/dateUtils';
 
 interface PersonalReportProps {
@@ -35,8 +36,8 @@ export const PersonalReport: React.FC<PersonalReportProps> = ({
   getCoachColorClasses,
 }) => {
   const [personalReportPeriod, setPersonalReportPeriod] = useState<'daily' | 'monthly'>('daily');
-  const [personalReportDate, setPersonalReportDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [personalReportMonth, setPersonalReportMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [personalReportDate, setPersonalReportDate] = useState<string>(getTodayDateStr());
+  const [personalReportMonth, setPersonalReportMonth] = useState<string>(getTodayDateStr().slice(0, 7));
   const [personalReportSearch, setPersonalReportSearch] = useState<string>('');
   const [personalReportTypeFilter, setPersonalReportTypeFilter] = useState<'all' | 'viso' | 'corpo'>('all');
   const [isDayAppointmentsExpanded, setIsDayAppointmentsExpanded] = useState<boolean>(false);
@@ -71,7 +72,7 @@ export const PersonalReport: React.FC<PersonalReportProps> = ({
   const myAllBookings = combinedAll.filter((b) => b.coachId === currentCoachId);
 
   // Daily Data
-  const targetDayStr = personalReportDate || new Date().toISOString().split('T')[0];
+  const targetDayStr = personalReportDate || getTodayDateStr();
   const myDayBookings = myAllBookings
     .filter((b) => {
       const { date } = parseBookingSlotId(b.slotId);
@@ -222,7 +223,7 @@ export const PersonalReport: React.FC<PersonalReportProps> = ({
                   {getItalianDayName(targetDayStr)} {formatItalianDateWithYear(targetDayStr)}
                 </h4>
                 <p className="text-[10px] text-slate-400 font-medium">
-                  {targetDayStr === new Date().toISOString().split('T')[0]
+                  {targetDayStr === getTodayDateStr()
                     ? 'Oggi in tempo reale'
                     : 'Resoconto per la data selezionata'}
                 </p>
@@ -238,9 +239,9 @@ export const PersonalReport: React.FC<PersonalReportProps> = ({
                 ◀ Prec.
               </button>
               <button
-                onClick={() => setPersonalReportDate(new Date().toISOString().split('T')[0])}
+                onClick={() => setPersonalReportDate(getTodayDateStr())}
                 className={`border text-xs font-bold px-3 py-1.5 rounded-xl transition-all shadow-3xs cursor-pointer ${
-                  targetDayStr === new Date().toISOString().split('T')[0]
+                  targetDayStr === getTodayDateStr()
                     ? 'bg-emerald-600 border-emerald-600 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}

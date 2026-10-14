@@ -53,11 +53,15 @@ import {
   getItalianDayName,
   formatItalianDate,
   formatItalianDateWithYear,
+  formatItalianShortDate,
+  formatItalianFullDate,
   formatItalianMonth,
   parseBookingSlotId,
   getWeekDates,
   getTodayDateStr,
   getNextTuesday,
+  addDaysToDateStr,
+  getMondayOfWeek,
 } from './utils/dateUtils';
 
 
@@ -83,21 +87,22 @@ export default function App() {
 
   // Personal Report states (Coach Dashboard)
   const [personalReportPeriod, setPersonalReportPeriod] = useState<'daily' | 'monthly'>('daily');
-  const [personalReportDate, setPersonalReportDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [personalReportMonth, setPersonalReportMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [personalReportDate, setPersonalReportDate] = useState<string>(getTodayDateStr());
+  const [personalReportMonth, setPersonalReportMonth] = useState<string>(getTodayDateStr().slice(0, 7));
   const [personalReportSearch, setPersonalReportSearch] = useState<string>('');
   const [personalReportTypeFilter, setPersonalReportTypeFilter] = useState<'all' | 'viso' | 'corpo'>('all');
 
   // Admin Report states (Resoconto Tab)
   const [adminReportPeriod, setAdminReportPeriod] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
-  const [adminReportDate, setAdminReportDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [adminReportDate, setAdminReportDate] = useState<string>(getTodayDateStr());
   const [adminReportMonday, setAdminReportMonday] = useState<string>('');
-  const [adminReportMonth, setAdminReportMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [adminReportMonth, setAdminReportMonth] = useState<string>(getTodayDateStr().slice(0, 7));
   const [adminReportSearch, setAdminReportSearch] = useState<string>('');
 
   // Members & Weeks persistence states
   const [members, setMembers] = useState<Member[]>([]);
   const [maxFutureWeeks, setMaxFutureWeeks] = useState<number>(2);
+  const [standardVisoDays, setStandardVisoDays] = useState<number[]>([0, 2, 4]);
   const [adminMgmtTab, setAdminMgmtTab] = useState<'coaches' | 'members' | 'settings' | 'notifications'>('coaches');
   const [newMemberName, setNewMemberName] = useState<string>('');
   const [newMemberCoachId, setNewMemberCoachId] = useState<string>('');
@@ -144,7 +149,7 @@ export default function App() {
   // Operator Earnings states
   const [earnings, setEarnings] = useState<OperatorEarning[]>([]);
   const [cheques, setCheques] = useState<MonthlyCheque[]>([]);
-  const [earningInputDate, setEarningInputDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [earningInputDate, setEarningInputDate] = useState<string>(getTodayDateStr());
   const [earningInputAmount, setEarningInputAmount] = useState<string>('');
   const [earningInputType, setEarningInputType] = useState<'skin' | 'corpo'>('skin');
   const [isSavingEarning, setIsSavingEarning] = useState<boolean>(false);
@@ -161,7 +166,7 @@ export default function App() {
   const [searchContactQuery, setSearchContactQuery] = useState<string>('');
   const [newContactName, setNewContactName] = useState<string>('');
   const [newContactPhone, setNewContactPhone] = useState<string>('');
-  const [newContactSkinDate, setNewContactSkinDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [newContactSkinDate, setNewContactSkinDate] = useState<string>(getTodayDateStr());
   const [newContactEvaluation, setNewContactEvaluation] = useState<boolean>(false);
   const [newContactActivityInfo, setNewContactActivityInfo] = useState<boolean>(false);
   const [newContactSport, setNewContactSport] = useState<boolean>(false);
@@ -363,11 +368,7 @@ export default function App() {
 
   // Set initial Monday to the current week's Monday
   useEffect(() => {
-    const today = new Date();
-    const day = today.getDay();
-    const diff = today.getDate() - day + (day === 0 ? -6 : 1); // Adjust if Sunday
-    const monday = new Date(today.setDate(diff));
-    const mondayStr = monday.toISOString().split('T')[0];
+    const mondayStr = getMondayOfWeek();
     setSelectedMonday(mondayStr);
     setAdminReportMonday(mondayStr);
   }, []);
@@ -402,6 +403,9 @@ export default function App() {
       setSlotRestrictions(data.slotRestrictions || {});
       setMembers(data.members || []);
       setMaxFutureWeeks(data.maxFutureWeeks !== undefined ? data.maxFutureWeeks : 2);
+      if (data.standardVisoDays !== undefined && Array.isArray(data.standardVisoDays)) {
+        setStandardVisoDays(data.standardVisoDays);
+      }
       if (data.shakePartyConfig) {
         setShakePartyConfig(data.shakePartyConfig);
         setEditShakeDate(data.shakePartyConfig.date || '');
@@ -421,6 +425,9 @@ export default function App() {
       if (adminConfResponse.ok) {
         const adminData = await adminConfResponse.json();
         setAdminPassword(adminData.adminPassword || 'admin123');
+        if (adminData.standardVisoDays !== undefined && Array.isArray(adminData.standardVisoDays)) {
+          setStandardVisoDays(adminData.standardVisoDays);
+        }
         if (adminData.maxFutureWeeks !== undefined) {
           setMaxFutureWeeks(adminData.maxFutureWeeks);
         }
@@ -580,8 +587,10 @@ export default function App() {
     if (selectedMonday) {
       setSelectedCorpoDate(selectedMonday);
       const today = getTodayDateStr();
-      setSelectedVisoDate(today >= selectedMonday ? today : selectedMonday);
-      setMultiSlotDate(selectedMonday);
+      const weekEnd = addDaysToDateStr(selectedMonday, 6);
+      const isCurrentWeek = today >= selectedMonday && today <= weekEnd;
+      setSelectedVisoDate(isCurrentWeek ? today : selectedMonday);
+      setMultiSlotDate(isCurrentWeek ? today : selectedMonday);
     }
   }, [selectedMonday]);
 
@@ -600,11 +609,7 @@ export default function App() {
   }, [isLoggedIn, currentCoachId]);
 
   const getCurrentWeekMonday = () => {
-    const today = new Date();
-    const day = today.getDay();
-    const diff = today.getDate() - day + (day === 0 ? -6 : 1); // Adjust if Sunday
-    const mon = new Date(today.setDate(diff));
-    return mon.toISOString().split('T')[0];
+    return getMondayOfWeek();
   };
 
   const isNextWeekDisabled = () => {
@@ -612,29 +617,27 @@ export default function App() {
     if (maxFutureWeeks === -1) return false;
     if (!selectedMonday) return false;
     const currentMon = getCurrentWeekMonday();
-    const currentMonDate = new Date(currentMon);
-    const selectedMonDate = new Date(selectedMonday);
-    const weeksAhead = Math.round((selectedMonDate.getTime() - currentMonDate.getTime()) / (7 * 24 * 60 * 60 * 1000));
+    const [cy, cm, cd] = currentMon.split('-').map(Number);
+    const [sy, sm, sd] = selectedMonday.split('-').map(Number);
+    const diffDays = Math.round((Date.UTC(sy, sm - 1, sd) - Date.UTC(cy, cm - 1, cd)) / (24 * 60 * 60 * 1000));
+    const weeksAhead = Math.round(diffDays / 7);
     return weeksAhead >= maxFutureWeeks;
   };
 
   // Navigate weeks
   const handlePrevWeek = () => {
-    const d = new Date(selectedMonday);
-    d.setDate(d.getDate() - 7);
-    setSelectedMonday(d.toISOString().split('T')[0]);
+    setSelectedMonday(prev => addDaysToDateStr(prev || getMondayOfWeek(), -7));
   };
 
   const handleNextWeek = () => {
-    const currentMon = getCurrentWeekMonday();
-    const d = new Date(selectedMonday);
-    d.setDate(d.getDate() + 7);
-    const nextMonStr = d.toISOString().split('T')[0];
+    const nextMonStr = addDaysToDateStr(selectedMonday || getMondayOfWeek(), 7);
 
     if (!isAdminMode && maxFutureWeeks !== -1) {
-      const currentMonDate = new Date(currentMon);
-      const targetMonDate = new Date(nextMonStr);
-      const weeksAhead = Math.round((targetMonDate.getTime() - currentMonDate.getTime()) / (7 * 24 * 60 * 60 * 1000));
+      const currentMon = getCurrentWeekMonday();
+      const [cy, cm, cd] = currentMon.split('-').map(Number);
+      const [ny, nm, nd] = nextMonStr.split('-').map(Number);
+      const diffDays = Math.round((Date.UTC(ny, nm - 1, nd) - Date.UTC(cy, cm - 1, cd)) / (24 * 60 * 60 * 1000));
+      const weeksAhead = Math.round(diffDays / 7);
       if (weeksAhead > maxFutureWeeks) {
         setErrorMessage(`Impossibile andare oltre: l'amministratore ha bloccato le prenotazioni a un massimo di ${maxFutureWeeks} settiman${maxFutureWeeks === 1 ? 'a' : 'e'} successive.`);
         return;
@@ -644,11 +647,7 @@ export default function App() {
   };
 
   const handleResetToCurrentWeek = () => {
-    const today = new Date();
-    const day = today.getDay();
-    const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(today.setDate(diff));
-    setSelectedMonday(monday.toISOString().split('T')[0]);
+    setSelectedMonday(getMondayOfWeek());
   };
 
   // Add a new guest booking
@@ -1202,6 +1201,35 @@ export default function App() {
       setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err: any) {
       setErrorMessage(err.message || 'Impossibile eliminare il turno.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Delete all slots for an entire day
+  const handleDeleteWholeDay = async (dateStr: string) => {
+    const formatted = formatItalianDate(dateStr);
+    const dayName = getItalianDayName(dateStr);
+    if (!window.confirm(`Sei sicuro di voler eliminare TUTTI i turni di ${dayName} ${formatted}? Verranno rimossi i turni e le relative prenotazioni per questa giornata.`)) {
+      return;
+    }
+
+    setActionLoading(true);
+    setErrorMessage('');
+    try {
+      const response = await fetch(`/api/slots/day/${dateStr}?treatmentType=viso`, {
+        method: 'DELETE'
+      });
+
+      if (!response.ok) {
+        throw new Error('Errore durante la rimozione dei turni del giorno.');
+      }
+
+      await fetchData();
+      setSuccessMessage(`Tutti i turni di ${dayName} ${formatted} sono stati rimossi.`);
+      setTimeout(() => setSuccessMessage(''), 3500);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Impossibile eliminare i turni della giornata.');
     } finally {
       setActionLoading(false);
     }
@@ -1824,7 +1852,7 @@ export default function App() {
         // Reset states
         setNewContactName('');
         setNewContactPhone('');
-        setNewContactSkinDate(new Date().toISOString().split('T')[0]);
+        setNewContactSkinDate(getTodayDateStr());
         setNewContactEvaluation(false);
         setNewContactActivityInfo(false);
         setNewContactSport(false);
@@ -1833,9 +1861,7 @@ export default function App() {
         setNewContactNotes('');
         setNewContactHasReminder(false);
         setNewContactReminderDays(7);
-        const nextWeek = new Date();
-        nextWeek.setDate(nextWeek.getDate() + 7);
-        setNewContactReminderDate(nextWeek.toISOString().split('T')[0]);
+        setNewContactReminderDate(addDaysToDateStr(getTodayDateStr(), 7));
         setNewContactReminderNote('Follow-up contatto e feedback');
         setEditingContactId(null);
         setMobileContactsTab('list');
@@ -1885,9 +1911,7 @@ export default function App() {
     if (contact.reminderDate) {
       setNewContactReminderDate(contact.reminderDate);
     } else {
-      const nextWeek = new Date();
-      nextWeek.setDate(nextWeek.getDate() + (contact.reminderDays || 7));
-      setNewContactReminderDate(nextWeek.toISOString().split('T')[0]);
+      setNewContactReminderDate(addDaysToDateStr(getTodayDateStr(), contact.reminderDays || 7));
     }
     setNewContactReminderNote(contact.reminderNote || 'Follow-up contatto e feedback');
   };
@@ -1897,7 +1921,7 @@ export default function App() {
     setMobileContactsTab('list');
     setNewContactName('');
     setNewContactPhone('');
-    setNewContactSkinDate(new Date().toISOString().split('T')[0]);
+    setNewContactSkinDate(getTodayDateStr());
     setNewContactEvaluation(false);
     setNewContactActivityInfo(false);
     setNewContactSport(false);
@@ -2360,7 +2384,8 @@ export default function App() {
           ibanHolder: newIbanHolder.trim(),
           paypalUrl: newPaypalUrl.trim(),
           satispayUrl: newSatispayUrl.trim(),
-          firstMonthFree: newFirstMonthFree
+          firstMonthFree: newFirstMonthFree,
+          standardVisoDays: standardVisoDays
         })
       });
       if (!response.ok) {
@@ -3395,10 +3420,19 @@ export default function App() {
   const groupedSlots = getGroupedSlots();
   const sortedDates = Object.keys(groupedSlots).sort();
   const todayLocalStr = getTodayDateStr();
-  // Filter for Viso (Skin Care) bookings section: only current day and future days, automatically hiding past days
-  const visoVisibleDates = useMemo(() => {
-    return sortedDates.filter(d => d >= todayLocalStr);
-  }, [sortedDates, todayLocalStr]);
+  // Viso (Skin Care) bookings section: show all dates scheduled for this week so days do not vanish
+  const visoVisibleDates = sortedDates;
+
+  useEffect(() => {
+    if (visoVisibleDates.length > 0) {
+      if (!selectedVisoDate || !visoVisibleDates.includes(selectedVisoDate)) {
+        const defaultDate = visoVisibleDates.find(d => d >= todayLocalStr) || visoVisibleDates[0];
+        if (defaultDate) {
+          setSelectedVisoDate(defaultDate);
+        }
+      }
+    }
+  }, [visoVisibleDates, selectedVisoDate, todayLocalStr]);
 
   // HOM date calculation: always the next upcoming Tuesday relative to current date
   const homDate = getNextTuesday();
@@ -4414,7 +4448,7 @@ export default function App() {
                       const dateTimeB = `${b.date}T${b.time || '00:00'}`;
                       return dateTimeA.localeCompare(dateTimeB);
                     });
-                    const todayStr = new Date().toISOString().split('T')[0];
+                    const todayStr = getTodayDateStr();
                     let previewEvents = sortedEvents.filter(ev => ev.date >= todayStr);
                     if (previewEvents.length === 0) {
                       previewEvents = sortedEvents.slice(0, 3);
@@ -4429,10 +4463,12 @@ export default function App() {
                     return (
                       <div className="flex flex-wrap gap-1.5">
                         {previewEvents.map(event => {
-                          const dateObj = new Date(event.date);
-                          const dayNum = isNaN(dateObj.getTime()) ? '?' : dateObj.getDate();
+                          const dateParts = event.date.split('-');
+                          const ed = Number(dateParts[2]);
+                          const em = Number(dateParts[1]);
+                          const dayNum = isNaN(ed) ? '?' : ed;
                           const itMonthsShort = ["GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC"];
-                          const monthName = isNaN(dateObj.getTime()) ? 'MESE' : itMonthsShort[dateObj.getMonth()];
+                          const monthName = isNaN(em) || em < 1 || em > 12 ? 'MESE' : itMonthsShort[em - 1];
                           
                           return (
                             <div key={event.id} className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg p-1 shadow-3xs max-w-[155px] shrink-0">
@@ -4463,7 +4499,7 @@ export default function App() {
                 onClick={() => {
                   setEditingEventId(null);
                   setEventFormTitle('');
-                  setEventFormDate(new Date().toISOString().split('T')[0]);
+                  setEventFormDate(getTodayDateStr());
                   setEventFormTime('20:00');
                   setEventFormEndTime('');
                   setEventFormLocation('');
@@ -4489,7 +4525,7 @@ export default function App() {
                       onClick={() => {
                         setEditingEventId(null);
                         setEventFormTitle('');
-                        setEventFormDate(new Date().toISOString().split('T')[0]);
+                        setEventFormDate(getTodayDateStr());
                         setEventFormTime('20:00');
                         setEventFormEndTime('');
                         setEventFormLocation('');
@@ -5216,6 +5252,71 @@ export default function App() {
                   </p>
                 </div>
 
+                {/* Configurazione Giorni Fissi Trattamenti Viso */}
+                <div className="space-y-3 border-t border-slate-200/80 pt-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                        <span>🌸</span> Giorni Fissi Settimanali Trattamenti Viso
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Scegli in quali giorni proporre in automatico i 3 turni (15:00, 17:00, 19:00).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStandardVisoDays(prev => prev.length === 0 ? [0, 2, 4] : [])}
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer self-start sm:self-auto shrink-0 ${
+                        standardVisoDays.length === 0
+                          ? 'bg-amber-100 text-amber-900 border-amber-300 font-extrabold'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {standardVisoDays.length === 0 ? '✓ Solo Giorni Manuali (Nessun giorno fisso)' : 'Disattiva Giorni Fissi'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { idx: 0, label: 'Lunedì' },
+                      { idx: 1, label: 'Martedì' },
+                      { idx: 2, label: 'Mercoledì' },
+                      { idx: 3, label: 'Giovedì' },
+                      { idx: 4, label: 'Venerdì' },
+                      { idx: 5, label: 'Sabato' },
+                      { idx: 6, label: 'Domenica' }
+                    ].map(day => {
+                      const isChecked = standardVisoDays.includes(day.idx);
+                      return (
+                        <button
+                          key={day.idx}
+                          type="button"
+                          onClick={() => {
+                            setStandardVisoDays(prev =>
+                              prev.includes(day.idx)
+                                ? prev.filter(d => d !== day.idx)
+                                : [...prev, day.idx].sort((a, b) => a - b)
+                            );
+                          }}
+                          className={`p-2.5 rounded-xl border text-xs font-bold transition-all text-left flex items-center justify-between cursor-pointer ${
+                            isChecked
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300 ring-1 ring-emerald-500/20'
+                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{day.label}</span>
+                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
+                            isChecked ? 'bg-emerald-600 text-white font-extrabold' : 'border border-slate-300 text-transparent'
+                          }`}>✓</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-slate-400 italic">
+                    💡 Se deselezioni tutti i giorni, le settimane non avranno turni preimpostati e appariranno esclusivamente le date che aggiungerai tu con il pulsante &ldquo;Aggiungi Turni Multipli&rdquo;.
+                  </p>
+                </div>
+
                 {/* Parametri Pagamento Quota */}
                 <div className="space-y-3 border-t border-slate-100 pt-4 animate-fade-in">
                   <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
@@ -5652,7 +5753,7 @@ export default function App() {
                   {isAdminMode && (
                     <button
                       onClick={() => {
-                        setMultiSlotDate(selectedVisoDate || sortedDates[0] || new Date().toISOString().split('T')[0]);
+                        setMultiSlotDate(selectedVisoDate || sortedDates[0] || getTodayDateStr());
                         handleApplyPreset('pomeriggio');
                         setShowMultiSlotModal(true);
                       }}
@@ -5888,7 +5989,7 @@ export default function App() {
                 </div>
                 <h3 className="font-display font-bold text-slate-700 text-lg">Nessun turno disponibile</h3>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  I turni dei giorni passati vengono nascosti automaticamente. Non ci sono turni per oggi o per i giorni successivi in questa settimana.{isAdminMode && ' Clicca su "Nuovo Turno Settimanale" per aggiungerne uno personalizzato!'}
+                  Non ci sono turni programmati per la settimana selezionata.{isAdminMode && ' Clicca su "Aggiungi Turni Multipli" per aggiungerne uno personalizzato!'}
                 </p>
               </div>
             ) : (
@@ -5902,7 +6003,7 @@ export default function App() {
                         Scelta del Giorno per i Trattamenti Viso
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Visualizzazione attiva solo per oggi e giorni successivi (i giorni passati sono nascosti automaticamente). Seleziona un giorno per vedere gli orari, le prenotazioni e la disponibilità delle 12 postazioni.
+                        Seleziona un giorno per vedere gli orari, le prenotazioni e la disponibilità delle 12 postazioni.
                       </p>
                     </div>
 
@@ -5911,7 +6012,10 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setMultiSlotDate(selectedVisoDate && visoVisibleDates.includes(selectedVisoDate) ? selectedVisoDate : (visoVisibleDates[0] || todayLocalStr));
+                            const defaultDay = selectedVisoDate && visoVisibleDates.includes(selectedVisoDate)
+                              ? selectedVisoDate
+                              : (visoVisibleDates.find(d => d >= todayLocalStr) || visoVisibleDates[0] || todayLocalStr);
+                            setMultiSlotDate(defaultDay);
                             handleApplyPreset('pomeriggio');
                             setShowMultiSlotModal(true);
                           }}
@@ -5939,7 +6043,9 @@ export default function App() {
                     {visoVisibleDates.map((dateStr) => {
                       const dayName = getItalianDayName(dateStr);
                       const isToday = dateStr === todayLocalStr;
-                      const isSelected = visoViewMode === 'single' && (selectedVisoDate === dateStr || (!visoVisibleDates.includes(selectedVisoDate) && visoVisibleDates[0] === dateStr));
+                      const isPast = dateStr < todayLocalStr;
+                      const defaultActiveDate = visoVisibleDates.find(d => d >= todayLocalStr) || visoVisibleDates[visoVisibleDates.length - 1] || visoVisibleDates[0];
+                      const isSelected = visoViewMode === 'single' && (selectedVisoDate === dateStr || (!visoVisibleDates.includes(selectedVisoDate) && defaultActiveDate === dateStr));
                       const daySlots = groupedSlots[dateStr] || [];
                       const totalDayBookings = daySlots.reduce((acc, s) => acc + s.confirmedCount, 0);
                       const totalDayCapacity = daySlots.length * 12;
@@ -5957,6 +6063,8 @@ export default function App() {
                           className={`p-3.5 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between gap-2.5 cursor-pointer relative overflow-hidden ${
                             isSelected
                               ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/20 scale-[1.02]'
+                              : isPast
+                              ? 'bg-slate-50/70 hover:bg-slate-100 text-slate-700 border-slate-200 opacity-90'
                               : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 hover:border-slate-300'
                           }`}
                         >
@@ -5965,16 +6073,22 @@ export default function App() {
                               <span className={`text-[10px] font-black uppercase tracking-wider block ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
                                 {dayName}
                               </span>
-                              {isToday && (
+                              {isToday ? (
                                 <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
                                   isSelected ? 'bg-white text-emerald-700' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                                 }`}>
                                   Oggi
                                 </span>
-                              )}
+                              ) : isPast ? (
+                                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full ${
+                                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-500'
+                                }`}>
+                                  Passato
+                                </span>
+                              ) : null}
                             </div>
                             <span className="font-display font-extrabold text-base leading-tight block mt-0.5">
-                              {formatItalianDate(dateStr).split(' ')[0]} {formatItalianDate(dateStr).split(' ')[1]}
+                              {formatItalianDate(dateStr)}
                             </span>
                           </div>
 
@@ -6012,16 +6126,18 @@ export default function App() {
 
                 {/* Day's Slots View */}
                 {(() => {
+                  const defaultActiveDate = visoVisibleDates.find(d => d >= todayLocalStr) || visoVisibleDates[visoVisibleDates.length - 1] || visoVisibleDates[0];
                   const activeDayDate = (selectedVisoDate && visoVisibleDates.includes(selectedVisoDate))
                     ? selectedVisoDate
-                    : visoVisibleDates[0];
+                    : defaultActiveDate;
                   const datesToRender = visoViewMode === 'single' && activeDayDate
                     ? [activeDayDate]
                     : visoVisibleDates;
 
                   return datesToRender.map(dateStr => {
                     const daySlots = groupedSlots[dateStr] || [];
-                    const isStandardDay = ['Lunedì', 'Mercoledì', 'Venerdì'].includes(getItalianDayName(dateStr));
+                    const dayIdxInWeek = weekDates.indexOf(dateStr);
+                    const isStandardDay = dayIdxInWeek >= 0 ? standardVisoDays.includes(dayIdxInWeek) : ['Lunedì', 'Mercoledì', 'Venerdì'].includes(getItalianDayName(dateStr));
                     const fissiCount = daySlots.filter(s => (s.slotType || 'fisso') === 'fisso').length;
                     const extraCount = daySlots.filter(s => s.slotType === 'extra').length;
 
@@ -6052,17 +6168,27 @@ export default function App() {
                           </div>
 
                           {isAdminMode && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMultiSlotDate(dateStr);
-                                handleApplyPreset('pomeriggio');
-                                setShowMultiSlotModal(true);
-                              }}
-                              className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" /> Aggiungi turni per {getItalianDayName(dateStr)}
-                            </button>
+                            <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMultiSlotDate(dateStr);
+                                  handleApplyPreset('pomeriggio');
+                                  setShowMultiSlotModal(true);
+                                }}
+                                className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Aggiungi turni per {getItalianDayName(dateStr)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteWholeDay(dateStr)}
+                                className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                                title={`Elimina tutti i turni di ${getItalianDayName(dateStr)}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" /> Rimuovi Giornata
+                              </button>
+                            </div>
                           )}
                         </div>
 
@@ -6529,7 +6655,7 @@ export default function App() {
                       {dayName}
                     </span>
                     <span className="text-base font-extrabold mt-1">
-                      {new Date(dateStr).getDate()} {new Date(dateStr).toLocaleDateString('it-IT', { month: 'short' })}
+                      {formatItalianShortDate(dateStr)}
                     </span>
                     {dayBookings.length > 0 && (
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full mt-2 ${
@@ -6569,9 +6695,8 @@ export default function App() {
                     const [h, m] = timeStr.split(':').map(Number);
                     const minutes = h * 60 + m;
 
-                    const d = new Date(selectedCorpoDate);
-                    const dayOfWeek = d.getDay(); // 0: Dom, 1: Lun, ...
-                    const isMonWedFri = dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5;
+                    const dayName = getItalianDayName(selectedCorpoDate);
+                    const isMonWedFri = ['Lunedì', 'Mercoledì', 'Venerdì'].includes(dayName);
                     const isMonWedFriAfternoon = isMonWedFri && (minutes >= 840); // 14:00 on is 840 mins
 
                     const slotId = `corpo_${selectedCorpoDate}_${timeStr}`;
@@ -10965,7 +11090,7 @@ export default function App() {
                                 Trattamento
                               </span>
                               <span className="inline-block text-[10px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200/90 rounded-md px-1.5 py-0.5 capitalize">
-                                📅 {new Date(contact.skinDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}
+                                📅 {formatItalianShortDate(contact.skinDate)}
                               </span>
                             </div>
                           ) : (
@@ -11151,7 +11276,7 @@ export default function App() {
                             {contact.skinDate ? (
                               <div className="space-y-0.5">
                                 <div className="font-mono font-bold text-xs text-slate-800">
-                                  {new Date(contact.skinDate).toLocaleDateString('it-IT')}
+                                  {formatItalianDate(contact.skinDate)}
                                 </div>
                                 {(() => {
                                   const match = contact.skinDate.trim().match(/^(\d{4})-(\d{2})/);
@@ -11598,7 +11723,7 @@ export default function App() {
                   <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-150">
                     <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block mb-1">Data Skin</span>
                     <span className="text-xs font-bold text-slate-800 font-mono">
-                      {contact.skinDate ? new Date(contact.skinDate).toLocaleDateString('it-IT') : '—'}
+                      {contact.skinDate ? formatItalianDateWithYear(contact.skinDate) : '—'}
                     </span>
                   </div>
                 </div>

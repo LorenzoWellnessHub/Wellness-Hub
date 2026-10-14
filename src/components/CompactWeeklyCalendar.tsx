@@ -78,7 +78,7 @@ export const CompactWeeklyCalendar: React.FC<CompactWeeklyCalendarProps> = ({
             const daySlots = groupedSlots[dateStr] || [];
             const isSelected = selectedDayFilter === dateStr;
             const dayShort = getItalianDayName(dateStr).substring(0, 3);
-            const dayNum = new Date(dateStr).getDate();
+            const dayNum = parseInt(dateStr.split('-')[2] || '0', 10);
 
             return (
               <button

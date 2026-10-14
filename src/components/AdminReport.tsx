@@ -7,6 +7,7 @@ import {
   formatItalianMonth,
   parseBookingSlotId,
   getWeekDates,
+  getTodayDateStr,
 } from '../utils/dateUtils';
 
 interface AdminReportProps {
@@ -43,9 +44,9 @@ export const AdminReport: React.FC<AdminReportProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Period targets
-  const [targetDate, setTargetDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [targetMonday, setTargetMonday] = useState<string>(selectedMonday || new Date().toISOString().split('T')[0]);
-  const [targetMonth, setTargetMonth] = useState<string>(new Date().toISOString().slice(0, 7));
+  const [targetDate, setTargetDate] = useState<string>(getTodayDateStr());
+  const [targetMonday, setTargetMonday] = useState<string>(selectedMonday || getTodayDateStr());
+  const [targetMonth, setTargetMonth] = useState<string>(getTodayDateStr().slice(0, 7));
 
   // Synthesize complete list of bookings
   const synthesizedVisoBookings: ComputedBooking[] = [];
@@ -283,9 +284,9 @@ export const AdminReport: React.FC<AdminReportProps> = ({
                 ◀ Ieri
               </button>
               <button
-                onClick={() => setTargetDate(new Date().toISOString().split('T')[0])}
+                onClick={() => setTargetDate(getTodayDateStr())}
                 className={`border text-xs font-bold px-3 py-1.5 rounded-xl transition-all shadow-3xs cursor-pointer ${
-                  targetDate === new Date().toISOString().split('T')[0]
+                  targetDate === getTodayDateStr()
                     ? 'bg-emerald-600 border-emerald-600 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
@@ -339,9 +340,9 @@ export const AdminReport: React.FC<AdminReportProps> = ({
                 ◀ Mese Prec.
               </button>
               <button
-                onClick={() => setTargetMonth(new Date().toISOString().slice(0, 7))}
+                onClick={() => setTargetMonth(getTodayDateStr().slice(0, 7))}
                 className={`border text-xs font-bold px-3 py-1.5 rounded-xl transition-all shadow-3xs cursor-pointer ${
-                  targetMonth === new Date().toISOString().slice(0, 7)
+                  targetMonth === getTodayDateStr().slice(0, 7)
                     ? 'bg-emerald-600 border-emerald-600 text-white'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}

@@ -13,6 +13,12 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { 
+  getItalianDayName, 
+  formatItalianDate, 
+  formatItalianShortDate, 
+  formatItalianFullDate 
+} from '../utils/dateUtils';
 
 interface CoachInfo {
   id: string;
@@ -166,18 +172,8 @@ export default function PublicClientBooking({ coachId, onBackToLogin }: PublicCl
     return themes[color] || themes.emerald;
   };
 
-  const formatItalianDate = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      const parts = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).split(' ');
-      // Capitalize weekday
-      if (parts.length > 0) {
-        parts[0] = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
-      }
-      return parts.join(' ');
-    } catch (e) {
-      return dateStr;
-    }
+  const formatBookingDate = (dateStr: string) => {
+    return formatItalianFullDate(dateStr);
   };
 
   if (loading) {
@@ -434,10 +430,8 @@ export default function PublicClientBooking({ coachId, onBackToLogin }: PublicCl
                       {uniqueDates.map(dateStr => {
                         const isSelected = selectedDate === dateStr;
                         const daySlotsCount = slots.filter(s => s.date === dateStr).length;
-                        const d = new Date(dateStr);
-                        const dayName = d.toLocaleDateString('it-IT', { weekday: 'long' });
-                        const capitalizedDay = dayName.charAt(0).toUpperCase() + dayName.slice(1);
-                        const dateFormatted = d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+                        const dayName = getItalianDayName(dateStr);
+                        const dateFormatted = formatItalianShortDate(dateStr);
 
                         return (
                           <button
@@ -454,7 +448,7 @@ export default function PublicClientBooking({ coachId, onBackToLogin }: PublicCl
                             }`}
                           >
                             <span className={`text-[10px] font-black uppercase tracking-wider block ${isSelected ? 'text-white/80' : 'text-slate-400'}`}>
-                              {capitalizedDay}
+                              {dayName}
                             </span>
                             <span className="font-display font-extrabold text-sm block">
                               {dateFormatted}
