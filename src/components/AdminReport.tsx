@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Coach, SlotSummary, ComputedBooking } from '../types';
+import { Coach, SlotSummary, ComputedBooking, OperatorEarning, MonthlyCheque } from '../types';
 import {
   getItalianDayName,
   formatItalianDate,
@@ -9,6 +9,7 @@ import {
   getWeekDates,
   getTodayDateStr,
 } from '../utils/dateUtils';
+import { Download, Printer, Table, Check, X, FileSpreadsheet } from 'lucide-react';
 
 interface AdminReportProps {
   coaches: Coach[];
@@ -26,6 +27,8 @@ interface AdminReportProps {
     hover: string;
   };
   renderEarningsTracker: (isAdmin: boolean) => React.ReactNode;
+  earnings?: OperatorEarning[];
+  cheques?: MonthlyCheque[];
 }
 
 export const AdminReport: React.FC<AdminReportProps> = ({
@@ -36,6 +39,8 @@ export const AdminReport: React.FC<AdminReportProps> = ({
   selectedMonday,
   getCoachColorClasses,
   renderEarningsTracker,
+  earnings = [],
+  cheques = [],
 }) => {
   const [reportPeriod, setReportPeriod] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [reportSubTab, setReportSubTab] = useState<'club' | 'coaches'>('club');
@@ -47,6 +52,39 @@ export const AdminReport: React.FC<AdminReportProps> = ({
   const [targetDate, setTargetDate] = useState<string>(getTodayDateStr());
   const [targetMonday, setTargetMonday] = useState<string>(selectedMonday || getTodayDateStr());
   const [targetMonth, setTargetMonth] = useState<string>(getTodayDateStr().slice(0, 7));
+
+  // Sync targetMonday when selectedMonday prop updates
+  React.useEffect(() => {
+    if (selectedMonday) {
+      setTargetMonday(selectedMonday);
+    }
+  }, [selectedMonday]);
+
+  // Export & Print modal states
+  const [showPrintModal, setShowPrintModal] = useState<boolean>(false);
+
+  // Target week dates & earnings calculations
+  const targetWeekDates = getWeekDates(targetMonday);
+  const targetWeekStartDate = targetWeekDates[0] || targetMonday;
+  const targetWeekEndDate = targetWeekDates[6] || targetMonday;
+
+  const weeklyEarnings = (earnings || []).filter((e) => targetWeekDates.includes(e.date));
+  const totalWeeklyEarnings = weeklyEarnings.reduce((sum, e) => sum + e.amount, 0);
+
+  // Group weekly earnings by coach
+  const weeklyEarningsByCoach: Record<string, { total: number; skin: number; corpo: number; count: number }> = {};
+  coaches.forEach((c) => {
+    weeklyEarningsByCoach[c.id] = { total: 0, skin: 0, corpo: 0, count: 0 };
+  });
+  weeklyEarnings.forEach((e) => {
+    if (!weeklyEarningsByCoach[e.coachId]) {
+      weeklyEarningsByCoach[e.coachId] = { total: 0, skin: 0, corpo: 0, count: 0 };
+    }
+    weeklyEarningsByCoach[e.coachId].total += e.amount;
+    weeklyEarningsByCoach[e.coachId].count += 1;
+    if (e.type === 'skin') weeklyEarningsByCoach[e.coachId].skin += e.amount;
+    else weeklyEarningsByCoach[e.coachId].corpo += e.amount;
+  });
 
   // Synthesize complete list of bookings
   const synthesizedVisoBookings: ComputedBooking[] = [];
@@ -60,6 +98,108 @@ export const AdminReport: React.FC<AdminReportProps> = ({
   });
   const allMasterBookings =
     allBookings.length > 0 ? allBookings : [...synthesizedVisoBookings, ...corpoBookings];
+
+  // Current week bookings sorted chronologically
+  const currentWeekBookings = allMasterBookings
+    .filter((b) => {
+      const { date } = parseBookingSlotId(b.slotId);
+      return date && targetWeekDates.includes(date);
+    })
+    .sort((a, b) => {
+      const pA = parseBookingSlotId(a.slotId);
+      const pB = parseBookingSlotId(b.slotId);
+      if (pA.date !== pB.date) return pA.date.localeCompare(pB.date);
+      if (pA.time !== pB.time) return pA.time.localeCompare(pB.time);
+      return (a.timestamp || 0) - (b.timestamp || 0);
+    });
+
+  const exportWeeklyCSV = () => {
+    const lines: string[] = [];
+
+    // Header section
+    lines.push(`"THE WELLNESS HUB - RESOCONTO SETTIMANALE"`);
+    lines.push(`"Settimana:;${formatItalianDate(targetWeekStartDate)} - ${formatItalianDateWithYear(targetWeekEndDate)}"`);
+    lines.push(`"Generato il:;${new Date().toLocaleDateString('it-IT')} ${new Date().toLocaleTimeString('it-IT')}"`);
+    lines.push(`""`);
+
+    // Summary Section
+    lines.push(`"--- RIEPILOGO SETTIMANA ---"`);
+    lines.push(`"Totale Prenotazioni:;${currentWeekBookings.length}"`);
+    lines.push(`"Ospiti Confermati:;${currentWeekBookings.filter((b) => b.status === 'confermato').length}"`);
+    lines.push(`"Ospiti in Riserva:;${currentWeekBookings.filter((b) => b.status === 'riserva').length}"`);
+    lines.push(`"Trattamenti Viso:;${currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'viso').length}"`);
+    lines.push(`"Valutazioni Corporee:;${currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'corpo').length}"`);
+    lines.push(`"Totale Guadagni Registrati:;€ ${totalWeeklyEarnings.toFixed(2)}"`);
+    lines.push(`""`);
+
+    // Bookings table
+    lines.push(`"--- DETTAGLIO PRENOTAZIONI SETTIMANALI ---"`);
+    lines.push(`"Data";"Giorno";"Ora";"Trattamento";"Nome Ospite";"Insieme A";"Coach";"Stato";"Note"`);
+
+    currentWeekBookings.forEach((b) => {
+      const { type, date, time } = parseBookingSlotId(b.slotId);
+      const dayName = getItalianDayName(date);
+      const treatmentLabel = type === 'viso' ? 'Trattamento Viso' : 'Valutazione Corporea';
+      const coach = coaches.find((c) => c.id === b.coachId);
+      const coachName = coach ? coach.name : 'Sconosciuto';
+      const statusLabel = b.status === 'confermato' ? 'Confermato' : 'In Riserva';
+      const companion = b.pairGuestName || '';
+      const notesClean = (b.notes || '').replace(/"/g, '""');
+
+      lines.push(
+        `"${date}";"${dayName}";"${time}";"${treatmentLabel}";"${b.guestName.replace(/"/g, '""')}";"${companion.replace(/"/g, '""')}";"${coachName.replace(/"/g, '""')}";"${statusLabel}";"${notesClean}"`
+      );
+    });
+
+    lines.push(`""`);
+
+    // Performance by coach
+    lines.push(`"--- RIEPILOGO ATTIVITA E GUADAGNI PER COACH ---"`);
+    lines.push(`"Coach";"Ospiti Viso";"Ospiti Corpo";"Totale Ospiti";"Giorni Attivi";"Guadagni Settimana (€)"`);
+
+    coaches.forEach((c) => {
+      const cBookings = currentWeekBookings.filter((b) => b.coachId === c.id);
+      const visoCount = cBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'viso').length;
+      const corpoCount = cBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'corpo').length;
+      const uniqueDays = new Set(cBookings.map((b) => parseBookingSlotId(b.slotId).date)).size;
+      const coachEarnings = weeklyEarningsByCoach[c.id]?.total || 0;
+
+      lines.push(
+        `"${c.name.replace(/"/g, '""')}";"${visoCount}";"${corpoCount}";"${cBookings.length}";"${uniqueDays}";"€ ${coachEarnings.toFixed(2)}"`
+      );
+    });
+
+    lines.push(`""`);
+
+    // Earnings breakdown
+    lines.push(`"--- DETTAGLIO GUADAGNI REGISTRATI NELLA SETTIMANA ---"`);
+    lines.push(`"Data";"Giorno";"Coach";"Tipologia";"Importo (€)"`);
+
+    if (weeklyEarnings.length === 0) {
+      lines.push(`"Nessun guadagno registrato per questa settimana"`);
+    } else {
+      weeklyEarnings.forEach((e) => {
+        const coach = coaches.find((c) => c.id === e.coachId);
+        const dayName = getItalianDayName(e.date);
+        const typeLabel = e.type === 'skin' ? 'Skin Care' : 'Valutazione Corporea';
+        lines.push(
+          `"${e.date}";"${dayName}";"${(coach?.name || 'Operatore').replace(/"/g, '""')}";"${typeLabel}";"€ ${e.amount.toFixed(2)}"`
+        );
+      });
+      lines.push(`"";"";"";"TOTALE SETTIMANA:";"€ ${totalWeeklyEarnings.toFixed(2)}"`);
+    }
+
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Resoconto_TheWellnessHub_Settimana_${targetMonday}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   // Helper to check if a booking matches the period
   const isBookingInPeriod = (slotId: string): boolean => {
@@ -203,41 +343,66 @@ export const AdminReport: React.FC<AdminReportProps> = ({
           </p>
         </div>
 
-        {/* Period Selector Tabs (Giornaliero / Settimanale / Mensile) */}
-        <div className="bg-slate-100 p-1 rounded-2xl flex items-center border border-slate-200/50 shrink-0 shadow-inner">
-          <button
-            onClick={() => setReportPeriod('daily')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              reportPeriod === 'daily'
-                ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>📅</span>
-            <span>Giornaliero</span>
-          </button>
-          <button
-            onClick={() => setReportPeriod('weekly')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              reportPeriod === 'weekly'
-                ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>🗓️</span>
-            <span>Settimanale</span>
-          </button>
-          <button
-            onClick={() => setReportPeriod('monthly')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              reportPeriod === 'monthly'
-                ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span>📊</span>
-            <span>Mensile</span>
-          </button>
+        {/* Actions & Period Selector */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          {/* Period Selector Tabs (Giornaliero / Settimanale / Mensile) */}
+          <div className="bg-slate-100 p-1 rounded-2xl flex items-center border border-slate-200/50 shadow-inner">
+            <button
+              onClick={() => setReportPeriod('daily')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                reportPeriod === 'daily'
+                  ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>📅</span>
+              <span>Giornaliero</span>
+            </button>
+            <button
+              onClick={() => setReportPeriod('weekly')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                reportPeriod === 'weekly'
+                  ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>🗓️</span>
+              <span>Settimanale</span>
+            </button>
+            <button
+              onClick={() => setReportPeriod('monthly')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                reportPeriod === 'monthly'
+                  ? 'bg-white text-emerald-800 shadow-xs font-extrabold border border-slate-200/20'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>📊</span>
+              <span>Mensile</span>
+            </button>
+          </div>
+
+          {/* Export Week Data Buttons (CSV / PDF) */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={exportWeeklyCSV}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs hover:border-slate-300 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              title="Esporta i dati di prenotazione e guadagni della settimana in CSV"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Esporta CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPrintModal(true)}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              title="Visualizza, stampa o salva in PDF il resoconto completo della settimana"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Stampa / PDF</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -942,6 +1107,407 @@ export const AdminReport: React.FC<AdminReportProps> = ({
 
       {/* Operator earnings tracker at the bottom */}
       <div className="mt-6">{renderEarningsTracker(true)}</div>
+
+      {/* Printable Weekly PDF / Print Preview Modal */}
+      {showPrintModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in">
+          {/* Printable style overrides */}
+          <style>{`
+            @media print {
+              body * {
+                visibility: hidden !important;
+              }
+              #printable-report, #printable-report * {
+                visibility: visible !important;
+              }
+              #printable-report {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 16px !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: white !important;
+                color: black !important;
+              }
+              .no-print {
+                display: none !important;
+              }
+              @page {
+                size: A4 portrait;
+                margin: 10mm;
+              }
+            }
+          `}</style>
+
+          <div className="relative bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+            {/* Modal Toolbar (hidden on print) */}
+            <div className="no-print p-4 sm:px-6 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">📄</span>
+                <div>
+                  <h4 className="font-display font-extrabold text-sm text-slate-800">
+                    Resoconto Settimanale (Stampa / PDF / CSV)
+                  </h4>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Settimana dal {formatItalianDate(targetWeekStartDate)} al {formatItalianDateWithYear(targetWeekEndDate)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportWeeklyCSV}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-all"
+                  title="Scarica i dati settimanali in formato CSV"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Scarica CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+                  title="Stampa o Salva come PDF dal browser"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Stampa / Salva PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPrintModal(false)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer transition-colors"
+                  title="Chiudi"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Document Body (Printable Area) */}
+            <div className="overflow-y-auto p-6 sm:p-8 space-y-6 text-slate-800 font-sans" id="printable-report">
+              {/* Official Header */}
+              <div className="border-b-2 border-slate-900 pb-4 flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center font-display shadow-2xs">
+                      WH
+                    </div>
+                    <div>
+                      <h1 className="font-display font-black text-xl text-slate-900 tracking-tight leading-none">
+                        THE WELLNESS HUB
+                      </h1>
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">
+                        Centro Operativo & Benessere • Report Ufficiale Amministrazione
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right space-y-0.5">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    Resoconto Settimanale
+                  </span>
+                  <p className="text-xs font-bold text-slate-800">
+                    {formatItalianDate(targetWeekStartDate)} - {formatItalianDateWithYear(targetWeekEndDate)}
+                  </p>
+                  <p className="text-[9px] text-slate-400">
+                    Generato il {new Date().toLocaleDateString('it-IT')} ore {new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+              </div>
+
+              {/* KPI Summary Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Prenotazioni Totali
+                  </span>
+                  <span className="text-xl font-black text-slate-900 mt-0.5 block">
+                    {currentWeekBookings.length}
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-medium">
+                    {currentWeekBookings.filter((b) => b.status === 'confermato').length} conf. / {currentWeekBookings.filter((b) => b.status === 'riserva').length} riserva
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-emerald-50/50 border border-emerald-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+                    Trattamenti Viso
+                  </span>
+                  <span className="text-xl font-black text-emerald-700 mt-0.5 block">
+                    {currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'viso').length}
+                  </span>
+                  <span className="text-[10px] text-emerald-600 font-medium">
+                    Sessioni Skin Care
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-blue-50/50 border border-blue-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-800 block">
+                    Valutazioni Corporee
+                  </span>
+                  <span className="text-xl font-black text-blue-700 mt-0.5 block">
+                    {currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'corpo').length}
+                  </span>
+                  <span className="text-[10px] text-blue-600 font-medium">
+                    Valutazioni BIA / Corporee
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-amber-50/50 border border-amber-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                    Guadagni Registrati
+                  </span>
+                  <span className="text-xl font-black text-amber-700 mt-0.5 block font-mono">
+                    € {totalWeeklyEarnings.toFixed(2)}
+                  </span>
+                  <span className="text-[10px] text-amber-600 font-medium">
+                    {weeklyEarnings.length} transazioni registrate
+                  </span>
+                </div>
+              </div>
+
+              {/* 1. Weekly Bookings Table */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <h3 className="font-display font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <span>📋</span> Elenco Dettagliato Prenotazioni Settimana ({currentWeekBookings.length})
+                  </h3>
+                </div>
+
+                {currentWeekBookings.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-4 text-center border border-dashed border-slate-200 rounded-xl">
+                    Nessuna prenotazione registrata per la settimana selezionata.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                          <th className="py-2 px-2.5">Giorno & Data</th>
+                          <th className="py-2 px-2">Ora</th>
+                          <th className="py-2 px-2">Servizio</th>
+                          <th className="py-2 px-2.5">Ospite</th>
+                          <th className="py-2 px-2">Coach</th>
+                          <th className="py-2 px-2 text-center">Stato</th>
+                          <th className="py-2 px-2.5">Note</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                        {currentWeekBookings.map((b) => {
+                          const { type, date, time } = parseBookingSlotId(b.slotId);
+                          const dayName = getItalianDayName(date);
+                          const isViso = type === 'viso';
+                          const coach = coaches.find((c) => c.id === b.coachId);
+                          const isConfirmed = b.status === 'confermato';
+
+                          return (
+                            <tr key={b.id} className="hover:bg-slate-50/50">
+                              <td className="py-1.5 px-2.5 whitespace-nowrap font-bold text-slate-800">
+                                {dayName} {formatItalianDate(date)}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap font-mono font-bold text-slate-700">
+                                {time}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap">
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  isViso ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 'bg-blue-50 text-blue-800 border border-blue-100'
+                                }`}>
+                                  {isViso ? 'Viso Skin' : 'Corpo'}
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2.5 font-bold text-slate-800">
+                                {b.guestName}
+                                {b.pairGuestName && (
+                                  <span className="text-[10px] text-emerald-700 font-medium block">
+                                    in coppia con {b.pairGuestName}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap font-semibold text-slate-700">
+                                {coach?.name || 'Coach'}
+                              </td>
+                              <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  isConfirmed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                  {isConfirmed ? 'Confermato' : 'Riserva'}
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2.5 text-slate-400 text-[10px] max-w-[160px] truncate">
+                                {b.notes || '-'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Coach Workload & Earnings Breakdown Table */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <h3 className="font-display font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <span>👥</span> Rendimento Operativo e Guadagni per Coach
+                  </h3>
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                        <th className="py-2 px-2.5">Coach</th>
+                        <th className="py-2 px-2 text-center">Trattamenti Viso</th>
+                        <th className="py-2 px-2 text-center">Valutazioni Corpo</th>
+                        <th className="py-2 px-2 text-center">Totale Ospiti</th>
+                        <th className="py-2 px-2 text-center">Giorni Attivi</th>
+                        <th className="py-2 px-2.5 text-right">Guadagni Settimana</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                      {coaches.map((c) => {
+                        const cBookings = currentWeekBookings.filter((b) => b.coachId === c.id);
+                        const visoCount = cBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'viso').length;
+                        const corpoCount = cBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'corpo').length;
+                        const uniqueDays = new Set(cBookings.map((b) => parseBookingSlotId(b.slotId).date)).size;
+                        const coachEarn = weeklyEarningsByCoach[c.id]?.total || 0;
+
+                        return (
+                          <tr key={c.id} className="hover:bg-slate-50/50">
+                            <td className="py-1.5 px-2.5 font-bold text-slate-800 flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full ${getCoachColorClasses(c.color).solid}`} />
+                              <span>{c.name}</span>
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-bold text-emerald-700">
+                              {visoCount}
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-bold text-blue-700">
+                              {corpoCount}
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-extrabold text-slate-900">
+                              {cBookings.length}
+                            </td>
+                            <td className="py-1.5 px-2 text-center font-semibold text-slate-600">
+                              {uniqueDays}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono font-bold text-emerald-700">
+                              € {coachEarn.toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-900">
+                        <td className="py-2 px-2.5 uppercase tracking-wide text-[10px]">
+                          Totale Complessivo Club
+                        </td>
+                        <td className="py-2 px-2 text-center text-emerald-800">
+                          {currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'viso').length}
+                        </td>
+                        <td className="py-2 px-2 text-center text-blue-800">
+                          {currentWeekBookings.filter((b) => parseBookingSlotId(b.slotId).type === 'corpo').length}
+                        </td>
+                        <td className="py-2 px-2 text-center font-black">
+                          {currentWeekBookings.length}
+                        </td>
+                        <td className="py-2 px-2 text-center">-</td>
+                        <td className="py-2 px-2.5 text-right font-mono font-black text-emerald-800 text-xs">
+                          € {totalWeeklyEarnings.toFixed(2)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3. Detailed Weekly Earnings Table */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <h3 className="font-display font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <span>💶</span> Dettaglio Transazioni e Guadagni Registrati
+                  </h3>
+                </div>
+
+                {weeklyEarnings.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-3 text-center border border-dashed border-slate-200 rounded-xl">
+                    Nessun guadagno registrato nel tracker per questa settimana.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                          <th className="py-2 px-2.5">Data</th>
+                          <th className="py-2 px-2">Operatore / Coach</th>
+                          <th className="py-2 px-2">Tipologia Servizio</th>
+                          <th className="py-2 px-2.5 text-right">Importo</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                        {weeklyEarnings.map((e) => {
+                          const coach = coaches.find((c) => c.id === e.coachId);
+                          const dayName = getItalianDayName(e.date);
+                          const typeLabel = e.type === 'skin' ? 'Trattamento Viso (Skin Care)' : 'Valutazione Corporea';
+
+                          return (
+                            <tr key={e.id} className="hover:bg-slate-50/50">
+                              <td className="py-1.5 px-2.5 whitespace-nowrap font-bold text-slate-800">
+                                {dayName} {formatItalianDate(e.date)}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap font-semibold text-slate-800">
+                                {coach?.name || 'Operatore'}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap">
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                  e.type === 'skin' ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 'bg-blue-50 text-blue-800 border border-blue-100'
+                                }`}>
+                                  {typeLabel}
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2.5 text-right font-mono font-bold text-emerald-700">
+                                € {e.amount.toFixed(2)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 font-bold border-t-2 border-slate-300 text-slate-900">
+                          <td colSpan={3} className="py-2 px-2.5 text-right uppercase tracking-wider text-[10px]">
+                            Totale Incassi Settimanali:
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-mono font-black text-emerald-800 text-xs">
+                            € {totalWeeklyEarnings.toFixed(2)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Document Signatures / Administrative notes */}
+              <div className="pt-4 border-t border-slate-200 grid grid-cols-2 gap-8 text-[10px] text-slate-400">
+                <div>
+                  <p className="font-semibold text-slate-600">The Wellness Hub Management</p>
+                  <p>Documento generato automaticamente dalla piattaforma gestionale.</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-slate-600">Firma Amministratore / Responsabile</p>
+                  <p className="mt-4 border-b border-slate-300 w-36 ml-auto"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

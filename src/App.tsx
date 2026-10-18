@@ -78,6 +78,7 @@ export default function App() {
   const [selectedCorpoDate, setSelectedCorpoDate] = useState<string>('');
   const [selectedVisoDate, setSelectedVisoDate] = useState<string>('');
   const [visoViewMode, setVisoViewMode] = useState<'single' | 'all'>('single');
+  const [showPastVisoDates, setShowPastVisoDates] = useState<boolean>(false);
   const [showMultiSlotModal, setShowMultiSlotModal] = useState<boolean>(false);
   const [multiSlotDate, setMultiSlotDate] = useState<string>('');
   const [multiSlotTreatment, setMultiSlotTreatment] = useState<TreatmentType>('viso');
@@ -626,6 +627,7 @@ export default function App() {
 
   // Navigate weeks
   const handlePrevWeek = () => {
+    setShowPastVisoDates(false);
     setSelectedMonday(prev => addDaysToDateStr(prev || getMondayOfWeek(), -7));
   };
 
@@ -643,10 +645,12 @@ export default function App() {
         return;
       }
     }
+    setShowPastVisoDates(false);
     setSelectedMonday(nextMonStr);
   };
 
   const handleResetToCurrentWeek = () => {
+    setShowPastVisoDates(false);
     setSelectedMonday(getMondayOfWeek());
   };
 
@@ -3369,8 +3373,12 @@ export default function App() {
       }
     }
 
-    // Preserve chronological order of parties so pairs stay contiguous in the list
+    // Preserve order: Tier 1 (priority quota, coachIndex < 4) first, then Tier 2 (overflow), then chronological
     parties.sort((p1, p2) => {
+      const p1Tier = p1.some(x => (x.coachIndex || 0) < 4) ? 1 : 2;
+      const p2Tier = p2.some(x => (x.coachIndex || 0) < 4) ? 1 : 2;
+      if (p1Tier !== p2Tier) return p1Tier - p2Tier;
+
       const t1 = Math.min(...p1.map(x => x.timestamp || 0));
       const t2 = Math.min(...p2.map(x => x.timestamp || 0));
       return t1 - t2;
@@ -3420,8 +3428,12 @@ export default function App() {
   const groupedSlots = getGroupedSlots();
   const sortedDates = Object.keys(groupedSlots).sort();
   const todayLocalStr = getTodayDateStr();
-  // Viso (Skin Care) bookings section: show all dates scheduled for this week so days do not vanish
-  const visoVisibleDates = sortedDates;
+  // Nascondi le date passate dei trattamenti viso per evitare confusione:
+  // Se showPastVisoDates è false, vengono mostrate SOLO le date odierne e future (>= todayLocalStr).
+  const pastDatesInWeek = sortedDates.filter(d => d < todayLocalStr);
+  const futureOrTodayDates = sortedDates.filter(d => d >= todayLocalStr);
+  const hasFutureDates = futureOrTodayDates.length > 0;
+  const visoVisibleDates = showPastVisoDates ? sortedDates : futureOrTodayDates;
 
   useEffect(() => {
     if (visoVisibleDates.length > 0) {
@@ -5982,12 +5994,12 @@ export default function App() {
                 <div className="inline-block w-12 h-12 border-4 border-slate-200 border-t-emerald-600 rounded-full animate-spin"></div>
                 <p className="text-sm font-medium text-slate-500">Recupero del calendario del club in corso...</p>
               </div>
-            ) : visoVisibleDates.length === 0 ? (
+            ) : sortedDates.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-3xl p-12 shadow-xs text-center space-y-4">
                 <div className="bg-slate-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto border border-slate-200">
                   <Calendar className="w-8 h-8 text-slate-400" />
                 </div>
-                <h3 className="font-display font-bold text-slate-700 text-lg">Nessun turno disponibile</h3>
+                <h3 className="font-display font-bold text-slate-700 text-lg">Nessun turno programmato</h3>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
                   Non ci sono turni programmati per la settimana selezionata.{isAdminMode && ' Clicca su "Aggiungi Turni Multipli" per aggiungerne uno personalizzato!'}
                 </p>
@@ -6035,12 +6047,52 @@ export default function App() {
                       >
                         {visoViewMode === 'all' ? 'Mostra Solo Giorno Selezionato' : 'Mostra Tutti i Giorni'}
                       </button>
+                      {pastDatesInWeek.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPastVisoDates(prev => !prev)}
+                          className={`text-xs font-bold px-3 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
+                            showPastVisoDates
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                          title={showPastVisoDates ? "Nascondi le date già trascorse" : "Mostra le date già trascorse di questa settimana"}
+                        >
+                          {showPastVisoDates ? (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5 text-amber-700" />
+                              <span>Nascondi {pastDatesInWeek.length} {pastDatesInWeek.length === 1 ? 'data passata' : 'date passate'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Mostra {pastDatesInWeek.length} {pastDatesInWeek.length === 1 ? 'data passata' : 'date passate'}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   {/* Days list: ordered & collected compact cards */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5">
-                    {visoVisibleDates.map((dateStr) => {
+                    {visoVisibleDates.length === 0 ? (
+                      <div className="col-span-full py-8 px-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl">
+                        <span className="text-2xl block mb-2">🗓️</span>
+                        <p className="text-xs font-bold text-slate-700">Tutti i turni previsti per questa settimana sono già trascorsi.</p>
+                        <p className="text-[11px] text-slate-400 mt-1">Per visualizzare l&apos;archivio delle giornate passate, clicca su &ldquo;Mostra date passate&rdquo; in alto, oppure naviga alla settimana successiva.</p>
+                        {pastDatesInWeek.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPastVisoDates(true)}
+                            className="mt-3 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-white border border-emerald-200 px-3 py-1.5 rounded-xl cursor-pointer shadow-3xs"
+                          >
+                            Mostra {pastDatesInWeek.length} {pastDatesInWeek.length === 1 ? 'giornata passata' : 'giornate passate'}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      visoVisibleDates.map((dateStr) => {
                       const dayName = getItalianDayName(dateStr);
                       const isToday = dateStr === todayLocalStr;
                       const isPast = dateStr < todayLocalStr;
@@ -6120,7 +6172,8 @@ export default function App() {
                           </div>
                         </button>
                       );
-                    })}
+                    })
+                  )}
                   </div>
                 </div>
 
@@ -7888,6 +7941,8 @@ export default function App() {
             selectedMonday={selectedMonday}
             getCoachColorClasses={getCoachColorClasses}
             renderEarningsTracker={renderEarningsTracker}
+            earnings={earnings}
+            cheques={cheques}
           />
         )}
         </>
@@ -7968,13 +8023,31 @@ export default function App() {
                     <span className="font-semibold text-slate-500">Disponibilità Turno:</span>
                     <span className="font-bold text-slate-800">
                       {activeBookingSlot.confirmedCount} / 12 confermati
-                      {activeBookingSlot.confirmedCount < 12 ? (
-                        <span className="text-emerald-700 font-semibold ml-1.5 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          {12 - activeBookingSlot.confirmedCount} {12 - activeBookingSlot.confirmedCount === 1 ? 'posto disp.' : 'posti disp.'}
-                        </span>
-                      ) : (
-                        <span className="text-amber-700 font-semibold ml-1.5 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">In riserva</span>
-                      )}
+                      {(() => {
+                        const coachConfirmedGuests = (activeBookingSlot.bookings || []).filter(b => b.coachId === currentCoachId && b.status === 'confermato');
+                        const hasBumpable = (activeBookingSlot.bookings || []).some(b => b.status === 'confermato' && (b.coachIndex || 0) >= 4);
+                        const willJump = activeBookingSlot.confirmedCount >= 12 && coachConfirmedGuests.length < 4 && hasBumpable;
+
+                        if (activeBookingSlot.confirmedCount < 12) {
+                          return (
+                            <span className="text-emerald-700 font-semibold ml-1.5 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                              {12 - activeBookingSlot.confirmedCount} {12 - activeBookingSlot.confirmedCount === 1 ? 'posto disp.' : 'posti disp.'}
+                            </span>
+                          );
+                        } else if (willJump) {
+                          return (
+                            <span className="text-emerald-700 font-bold ml-1.5 bg-emerald-100/90 text-[10px] px-2 py-0.5 rounded-full border border-emerald-300 inline-flex items-center gap-1 shadow-3xs animate-pulse">
+                              ⚡ Salta la coda (Quota prioritaria attiva)
+                            </span>
+                          );
+                        } else {
+                          return (
+                            <span className="text-amber-700 font-semibold ml-1.5 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                              In riserva
+                            </span>
+                          );
+                        }
+                      })()}
                     </span>
                   </div>
                   {activeCoach && (

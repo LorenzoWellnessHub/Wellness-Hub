@@ -505,7 +505,6 @@ function computeBookingsWithStatus(bookings: Booking[]): ComputedBooking[] {
       if (b.groupId) {
         const companions = slotBookings.filter(other => other.id !== b.id && other.groupId === b.groupId && !visited.has(other.id));
         companions.forEach(c => visited.add(c.id));
-        // Sort within party so 1st guest is first, 2nd guest is second
         const party = [b, ...companions].sort((x, y) => x.timestamp - y.timestamp);
         parties.push(party);
       } else if (b.pairGuestName) {
@@ -522,6 +521,19 @@ function computeBookingsWithStatus(bookings: Booking[]): ComputedBooking[] {
           parties.push([b]);
         }
       } else {
+        const insiemeName = extractInsiemeName(b.notes);
+        if (insiemeName) {
+          const companion = slotBookings.find(other => other.id !== b.id && !visited.has(other.id) && other.coachId === b.coachId && (
+            (other.guestName || '').trim().toLowerCase() === insiemeName ||
+            extractInsiemeName(other.notes) === (b.guestName || '').trim().toLowerCase()
+          ));
+          if (companion) {
+            visited.add(companion.id);
+            const party = [b, companion].sort((x, y) => x.timestamp - y.timestamp);
+            parties.push(party);
+            continue;
+          }
+        }
         parties.push([b]);
       }
     }
@@ -533,21 +545,167 @@ function computeBookingsWithStatus(bookings: Booking[]): ComputedBooking[] {
       return t1 - t2;
     });
 
-    // Flatten parties into sorted slot bookings: pairs are guaranteed to be contiguous
-    const orderedBookings: Booking[] = parties.flat();
+    const isUnlimited = slotId.startsWith('shakeparty_') || slotId.startsWith('hom_');
 
-    // Assign coachIndex and confirmation status (first 12 confirmed, rest riserva)
+    if (isUnlimited) {
+      const coachBookingCount: { [coachId: string]: number } = {};
+      const orderedBookings: Booking[] = parties.flat();
+      orderedBookings.forEach((b) => {
+        const cIdx = coachBookingCount[b.coachId] || 0;
+        coachBookingCount[b.coachId] = cIdx + 1;
+        computedBookings.push({
+          ...b,
+          coachIndex: cIdx,
+          status: 'confermato',
+        });
+      });
+      continue;
+    }
+
+    // CODA INTELLIGENTE CON QUOTA PRIORITARIA (4 OSPITI PER COACH)
+    // 1. Assegna l'indice progressivo (0-indexed) e il tier a CIASCUN ospite in ordine cronologico:
+    //    - coachIndex 0, 1, 2, 3 -> Tier 1 (Quota Prioritaria, fino a 4 ospiti per coach)
+    //    - coachIndex >= 4 -> Tier 2 (Ospiti oltre quota / Riserva iniziale)
     const coachBookingCount: { [coachId: string]: number } = {};
-    orderedBookings.forEach((b, sortedIndex) => {
-      const cIdx = coachBookingCount[b.coachId] || 0;
-      coachBookingCount[b.coachId] = cIdx + 1;
+    const taggedItems: Array<{ booking: Booking; coachIndex: number; tier: 1 | 2; partyRef: Booking[] }> = [];
+    const taggedParties: Array<{
+      party: Booking[];
+      items: Array<{ booking: Booking; coachIndex: number; tier: 1 | 2 }>;
+      minTimestamp: number;
+    }> = [];
 
-      const isUnlimited = b.slotId.startsWith('shakeparty_') || b.slotId.startsWith('hom_');
-      const status = isUnlimited ? 'confermato' : (sortedIndex < 12 ? 'confermato' : 'riserva');
+    parties.forEach((party) => {
+      const items: Array<{ booking: Booking; coachIndex: number; tier: 1 | 2 }> = [];
+      party.forEach((b) => {
+        const cIdx = coachBookingCount[b.coachId] || 0;
+        coachBookingCount[b.coachId] = cIdx + 1;
+        const tier: 1 | 2 = cIdx < 4 ? 1 : 2;
+        const item = { booking: b, coachIndex: cIdx, tier };
+        items.push(item);
+        taggedItems.push({ ...item, partyRef: party });
+      });
+
+      const minTimestamp = Math.min(...party.map(b => b.timestamp || 0));
+      taggedParties.push({ party, items, minTimestamp });
+    });
+
+    // 2. Assegnazione delle 12 postazioni disponibili:
+    // Gli ospiti di Tier 1 (quota coach < 4) hanno priorità assoluta rispetto agli ospiti di Tier 2 (> 4).
+    // Le coppie vengono preservate contigue assieme ogni volta che la capienza lo consente.
+    const CAPACITY = 12;
+    const confirmedIds = new Set<string>();
+
+    // Pass 1: Aggiungi i party interamente composti da Tier 1 che entrano intatti nel turno (fino a 12)
+    for (const tp of taggedParties) {
+      const isAllTier1 = tp.items.every(it => it.tier === 1);
+      if (isAllTier1 && confirmedIds.size + tp.party.length <= CAPACITY) {
+        tp.party.forEach(b => confirmedIds.add(b.id));
+      }
+    }
+
+    // Pass 2: Aggiungi eventuali party misti con membri Tier 1 che entrano intatti (fino a 12)
+    for (const tp of taggedParties) {
+      if (tp.party.every(b => !confirmedIds.has(b.id))) {
+        const hasTier1 = tp.items.some(it => it.tier === 1);
+        if (hasTier1 && confirmedIds.size + tp.party.length <= CAPACITY) {
+          tp.party.forEach(b => confirmedIds.add(b.id));
+        }
+      }
+    }
+
+    // Pass 3: Se avanzano posti liberi e ci sono ospiti di Tier 1 ancora non confermati,
+    // assegnali individualmente in ordine cronologico.
+    // In questo modo nessun ospite di Tier 1 viene MAI scavalcato da un ospite di Tier 2!
+    if (confirmedIds.size < CAPACITY) {
+      const unconfirmedTier1 = taggedItems.filter(it => it.tier === 1 && !confirmedIds.has(it.booking.id));
+      unconfirmedTier1.sort((a, b) => (a.booking.timestamp || 0) - (b.booking.timestamp || 0));
+      for (const it of unconfirmedTier1) {
+        if (confirmedIds.size < CAPACITY) {
+          confirmedIds.add(it.booking.id);
+        }
+      }
+    }
+
+    // Pass 4: SOLO se tutti gli ospiti di Tier 1 sono stati confermati e avanzano ancora posti liberi (< 12),
+    // assegna i posti restanti agli ospiti di Tier 2 mantenendo le coppie intatte in ordine cronologico
+    if (confirmedIds.size < CAPACITY) {
+      for (const tp of taggedParties) {
+        if (tp.party.every(b => !confirmedIds.has(b.id))) {
+          if (confirmedIds.size + tp.party.length <= CAPACITY) {
+            tp.party.forEach(b => confirmedIds.add(b.id));
+          }
+        }
+      }
+    }
+
+    // Pass 5: Se per via delle coppie rimanesse ancora 1 singolo posto libero, assegna all'eventuale singolo Tier 2 successivo
+    if (confirmedIds.size < CAPACITY) {
+      const unconfirmedTier2 = taggedItems.filter(it => it.tier === 2 && !confirmedIds.has(it.booking.id));
+      unconfirmedTier2.sort((a, b) => (a.booking.timestamp || 0) - (b.booking.timestamp || 0));
+      for (const it of unconfirmedTier2) {
+        if (confirmedIds.size < CAPACITY) {
+          confirmedIds.add(it.booking.id);
+        }
+      }
+    }
+
+    // 3. Costruzione della lista finale del turno:
+    // - I confermati mantengono le coppie unite e vengono ordinati con precedenza Tier 1, poi Tier 2.
+    // - Le riserve mantengono le coppie unite e vengono ordinate con precedenza Tier 1 (priorità scorrimento), poi Tier 2.
+    const confirmedParties: Booking[][] = [];
+    const reserveParties: Booking[][] = [];
+
+    taggedParties.forEach(tp => {
+      const confirmedMembers = tp.party.filter(b => confirmedIds.has(b.id));
+      const reserveMembers = tp.party.filter(b => !confirmedIds.has(b.id));
+
+      if (confirmedMembers.length > 0) {
+        confirmedParties.push(confirmedMembers);
+      }
+      if (reserveMembers.length > 0) {
+        reserveParties.push(reserveMembers);
+      }
+    });
+
+    const getPartyTier = (party: Booking[]): number => {
+      // Un party ha priorità Tier 1 se contiene almeno un ospite con coachIndex < 4
+      const items = party.map(b => taggedItems.find(it => it.booking.id === b.id));
+      return items.some(it => it?.tier === 1) ? 1 : 2;
+    };
+
+    const getPartyTimestamp = (party: Booking[]): number => {
+      return Math.min(...party.map(b => b.timestamp || 0));
+    };
+
+    confirmedParties.sort((p1, p2) => {
+      const t1 = getPartyTier(p1);
+      const t2 = getPartyTier(p2);
+      if (t1 !== t2) return t1 - t2;
+      return getPartyTimestamp(p1) - getPartyTimestamp(p2);
+    });
+
+    reserveParties.sort((p1, p2) => {
+      const t1 = getPartyTier(p1);
+      const t2 = getPartyTier(p2);
+      if (t1 !== t2) return t1 - t2;
+      return getPartyTimestamp(p1) - getPartyTimestamp(p2);
+    });
+
+    confirmedParties.flat().forEach(b => {
+      const item = taggedItems.find(it => it.booking.id === b.id);
       computedBookings.push({
         ...b,
-        coachIndex: cIdx,
-        status,
+        coachIndex: item ? item.coachIndex : 0,
+        status: 'confermato',
+      });
+    });
+
+    reserveParties.flat().forEach(b => {
+      const item = taggedItems.find(it => it.booking.id === b.id);
+      computedBookings.push({
+        ...b,
+        coachIndex: item ? item.coachIndex : 0,
+        status: 'riserva',
       });
     });
   }
@@ -1588,9 +1746,23 @@ app.post('/api/bookings', async (req, res) => {
 
   // Find associated member for this coach
   if (!db.members) db.members = [];
-  const member = db.members.find(m => m.coachId === coachId);
+  let member = db.members.find(m => m.coachId === coachId);
   if (!member) {
-    return res.status(400).json({ error: 'Questo coach non ha un socio associato. Chiedi all\'Amministratore di associare un socio a questo profilo prima di prenotare.' });
+    member = {
+      id: `member_${Date.now()}_${coachId}`,
+      name: coach.name,
+      coachId: coach.id,
+      payments: {
+        '2026-09': true,
+        '2026-10': true,
+        '2026-11': true,
+        '2026-12': true,
+      },
+      registrationMonth: '2026-09',
+      firstMonthFree: true,
+    };
+    db.members.push(member);
+    await writeDb(db);
   }
 
   // Check payment rule: Block booking if unpaid and past the deadline (30th of the previous month)
@@ -1866,11 +2038,15 @@ app.get('/api/public-bookings/slots', (req, res) => {
 
         const slotBookings = computedAllBookings.filter(b => b.slotId === slotId);
         const confirmedCount = slotBookings.filter(b => b.status === 'confermato').length;
+        const coachConfirmedCount = slotBookings.filter(b => b.coachId === coachId && b.status === 'confermato').length;
+        const hasBumpableGuests = slotBookings.some(b => b.status === 'confermato' && b.coachIndex >= 4);
+        const canJumpQueue = coachConfirmedCount < 4 && hasBumpableGuests;
+        const canBook = confirmedCount < 12 || canJumpQueue || (slotBookings.length < 24);
 
         const customDef = db.slots?.find(s => s.id === slotId);
         const slotType = customDef?.slotType || 'fisso';
 
-        if (confirmedCount < 12) {
+        if (canBook) {
           availableSlots.push({
             slotId,
             treatmentType: 'viso',
@@ -1879,7 +2055,9 @@ app.get('/api/public-bookings/slots', (req, res) => {
             isCustom: !!customDef,
             slotType,
             confirmedCount,
-            availableStations: 12 - confirmedCount
+            availableStations: Math.max(0, 12 - confirmedCount),
+            canJumpQueue,
+            isWaitlist: confirmedCount >= 12 && !canJumpQueue
           });
         }
       });
@@ -1906,8 +2084,12 @@ app.get('/api/public-bookings/slots', (req, res) => {
 
             const slotBookings = computedAllBookings.filter(b => b.slotId === slot.id);
             const confirmedCount = slotBookings.filter(b => b.status === 'confermato').length;
+            const coachConfirmedCount = slotBookings.filter(b => b.coachId === coachId && b.status === 'confermato').length;
+            const hasBumpableGuests = slotBookings.some(b => b.status === 'confermato' && b.coachIndex >= 4);
+            const canJumpQueue = coachConfirmedCount < 4 && hasBumpableGuests;
+            const canBook = confirmedCount < 12 || canJumpQueue || (slotBookings.length < 24);
 
-            if (confirmedCount < 12) {
+            if (canBook) {
               availableSlots.push({
                 slotId: slot.id,
                 treatmentType: 'viso',
@@ -1916,7 +2098,9 @@ app.get('/api/public-bookings/slots', (req, res) => {
                 isCustom: true,
                 slotType: slot.slotType || 'extra',
                 confirmedCount,
-                availableStations: 12 - confirmedCount
+                availableStations: Math.max(0, 12 - confirmedCount),
+                canJumpQueue,
+                isWaitlist: confirmedCount >= 12 && !canJumpQueue
               });
             }
           }
@@ -1960,15 +2144,33 @@ app.post('/api/public-bookings', async (req, res) => {
   const computedAllBookings = computeBookingsWithStatus(db.bookings);
   const slotBookings = computedAllBookings.filter(b => b.slotId === slotId);
   const confirmedCount = slotBookings.filter(b => b.status === 'confermato').length;
+  const coachConfirmedCount = slotBookings.filter(b => b.coachId === coachId && b.status === 'confermato').length;
+  const hasBumpableGuests = slotBookings.some(b => b.status === 'confermato' && b.coachIndex >= 4);
+  const canJumpQueue = coachConfirmedCount < 4 && hasBumpableGuests;
 
-  if (confirmedCount + requestedSize > 12) {
-    return res.status(400).json({ error: `Spiacenti, questo orario non ha abbastanza postazioni libere (${12 - confirmedCount} disponibili). Scegli un altro orario.` });
+  // Reject only if both 12 spots and 24 max waitlist spots are fully saturated
+  if (confirmedCount + requestedSize > 12 && !canJumpQueue && slotBookings.length + requestedSize > 24) {
+    return res.status(400).json({ error: `Spiacenti, questo orario ha esaurito sia le postazioni attive sia la lista d'attesa. Scegli un altro orario.` });
   }
 
   if (!db.members) db.members = [];
-  const member = db.members.find(m => m.coachId === coachId);
+  let member = db.members.find(m => m.coachId === coachId);
   if (!member) {
-    return res.status(400).json({ error: 'Spiacenti, questo coach non può ricevere prenotazioni esterne (nessun socio associato).' });
+    member = {
+      id: `member_${Date.now()}_${coachId}`,
+      name: coach.name,
+      coachId: coach.id,
+      payments: {
+        '2026-09': true,
+        '2026-10': true,
+        '2026-11': true,
+        '2026-12': true,
+      },
+      registrationMonth: '2026-09',
+      firstMonthFree: true,
+    };
+    db.members.push(member);
+    await writeDb(db);
   }
 
   const today = new Date();
@@ -2295,8 +2497,9 @@ app.delete('/api/bookings/:id', async (req, res) => {
     return res.status(404).json({ error: 'Prenotazione non trovata' });
   }
 
-  // Restrict to the owner coach of this booking
-  if (booking.coachId !== coachId) {
+  // Restrict to the owner coach of this booking (unless admin)
+  const requestingCoach = db.coaches.find(c => c.id === coachId);
+  if (booking.coachId !== coachId && !requestingCoach?.isAdmin) {
     return res.status(403).json({ error: 'Non sei autorizzato a cancellare la prenotazione di un altro coach' });
   }
 
