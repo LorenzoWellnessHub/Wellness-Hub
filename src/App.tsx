@@ -121,6 +121,7 @@ export default function App() {
   const [chronologyModalTab, setChronologyModalTab] = useState<'order' | 'history'>('order');
   const [slotAuditLogs, setSlotAuditLogs] = useState<BookingAuditLog[]>([]);
   const [isLoadingSlotLogs, setIsLoadingSlotLogs] = useState<boolean>(false);
+  const [slotAuditLogsError, setSlotAuditLogsError] = useState<string>('');
   const [newMemberName, setNewMemberName] = useState<string>('');
   const [newMemberCoachId, setNewMemberCoachId] = useState<string>('');
   const [newMemberQuota, setNewMemberQuota] = useState<string>('');
@@ -438,10 +439,12 @@ export default function App() {
       }
       
       // Fetch admin password config
+      let resolvedAdminPassword = adminPassword;
       const adminConfResponse = await fetch('/api/admin/config');
       if (adminConfResponse.ok) {
         const adminData = await adminConfResponse.json();
-        setAdminPassword(adminData.adminPassword || 'admin123');
+        resolvedAdminPassword = adminData.adminPassword || 'admin123';
+        setAdminPassword(resolvedAdminPassword);
         if (adminData.standardVisoDays !== undefined && Array.isArray(adminData.standardVisoDays)) {
           setStandardVisoDays(adminData.standardVisoDays);
         }
@@ -492,6 +495,14 @@ export default function App() {
           setEditHomTime(adminData.homConfig.time || '20:30');
           setEditHomTitle(adminData.homConfig.title || 'HOM - Herbalife Opportunity Meeting');
           setEditHomNotes(adminData.homConfig.notes || '');
+        }
+      }
+
+      // Keep admin audit logs synchronized on every data refresh
+      if (isAdminMode) {
+        fetchBookingLogs(undefined, resolvedAdminPassword);
+        if (chronologySlotModal?.slotId) {
+          fetchBookingLogs(chronologySlotModal.slotId, resolvedAdminPassword);
         }
       }
 
@@ -720,10 +731,11 @@ export default function App() {
     return slotId;
   };
 
-  const fetchBookingLogs = async (slotId?: string) => {
+  const fetchBookingLogs = async (slotId?: string, overrideAdminPwd?: string) => {
     if (!isAdminMode) return;
     if (slotId) {
       setIsLoadingSlotLogs(true);
+      setSlotAuditLogsError('');
     } else {
       setIsLoadingBookingLogs(true);
       setBookingLogsError('');
@@ -731,11 +743,14 @@ export default function App() {
     try {
       const params = new URLSearchParams();
       params.set('limit', slotId ? '200' : '500');
+      params.set('_t', String(Date.now()));
       if (slotId) params.set('slotId', slotId);
 
+      const pwdToUse = overrideAdminPwd ?? adminPassword;
       const response = await fetch(`/api/admin/booking-logs?${params.toString()}`, {
+        cache: 'no-store',
         headers: {
-          'x-admin-password': adminPassword,
+          'x-admin-password': pwdToUse,
           'x-coach-id': currentCoachId || ''
         }
       });
@@ -745,13 +760,16 @@ export default function App() {
       }
       const data: BookingAuditLog[] = await response.json();
       if (slotId) {
-        setSlotAuditLogs(data);
+        setSlotAuditLogs(Array.isArray(data) ? data : []);
       } else {
-        setBookingLogs(data);
+        setBookingLogs(Array.isArray(data) ? data : []);
       }
     } catch (err: any) {
-      if (!slotId) {
-        setBookingLogsError(err.message || 'Errore durante il caricamento del registro.');
+      const msg = err.message || 'Errore durante il caricamento del registro.';
+      if (slotId) {
+        setSlotAuditLogsError(msg);
+      } else {
+        setBookingLogsError(msg);
       }
     } finally {
       if (slotId) {
@@ -766,6 +784,7 @@ export default function App() {
     setChronologySlotModal(slot);
     setChronologyModalTab('order');
     setSlotAuditLogs([]);
+    setSlotAuditLogsError('');
     fetchBookingLogs(slot.slotId);
   };
 
@@ -773,7 +792,7 @@ export default function App() {
     if (isAdminMode && showCoachMgmt && adminMgmtTab === 'logs') {
       fetchBookingLogs();
     }
-  }, [isAdminMode, showCoachMgmt, adminMgmtTab]);
+  }, [isAdminMode, showCoachMgmt, adminMgmtTab, adminPassword, currentCoachId]);
 
   // Add a new guest booking
   const handleAddBooking = async (e: React.FormEvent) => {
@@ -4865,14 +4884,17 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setAdminMgmtTab('logs')}
+                onClick={() => {
+                  setAdminMgmtTab('logs');
+                  fetchBookingLogs();
+                }}
                 className={`pb-2 px-3 border-b-2 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                   adminMgmtTab === 'logs'
                     ? 'border-emerald-600 text-emerald-700 font-extrabold'
                     : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
               >
-                📜 Cronologia &amp; Modifiche
+                📜 Cronologia &amp; Modifiche{bookingLogs.length > 0 ? ` (${bookingLogs.length})` : ''}
               </button>
             </div>
 
@@ -5905,11 +5927,28 @@ export default function App() {
                       Caricamento registro modifiche...
                     </div>
                   ) : filteredLogs.length === 0 ? (
-                    <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-1">
-                      <p className="text-xs font-bold text-slate-600">Nessun evento trovato</p>
-                      <p className="text-[11px] text-slate-400">
-                        Le nuove prenotazioni, modifiche ed eliminazioni appariranno automaticamente qui in ordine cronologico.
+                    <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-2">
+                      <p className="text-xs font-bold text-slate-600">
+                        {bookingLogs.length > 0 ? 'Nessun evento corrisponde ai filtri attuali' : 'Nessuna operazione registrata'}
                       </p>
+                      <p className="text-[11px] text-slate-400">
+                        {bookingLogs.length > 0
+                          ? 'Prova a rimuovere la ricerca o a selezionare "Tutti" nei filtri.'
+                          : 'Le prenotazioni, modifiche ed eliminazioni appariranno automaticamente qui in ordine cronologico.'}
+                      </p>
+                      {bookingLogs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLogActionFilter('all');
+                            setLogCoachFilter('all');
+                            setLogSearchQuery('');
+                          }}
+                          className="mt-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                        >
+                          Reimposta filtri
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
@@ -13630,15 +13669,20 @@ export default function App() {
                   </>
                 ) : (
                   <>
+                    {slotAuditLogsError && (
+                      <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+                        {slotAuditLogsError}
+                      </div>
+                    )}
                     {isLoadingSlotLogs ? (
                       <div className="py-10 text-center text-xs text-slate-500 font-semibold">
                         Caricamento storico modifiche del turno...
                       </div>
                     ) : slotAuditLogs.length === 0 ? (
                       <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-1">
-                        <p className="text-xs font-bold text-slate-600">Nessuna modifica registrata per questo turno</p>
+                        <p className="text-xs font-bold text-slate-600">Nessuna operazione registrata per questo turno</p>
                         <p className="text-[11px] text-slate-400">
-                          Le operazioni effettuate da ora in poi (inserimenti, modifiche nome, cancellazioni) saranno visibili qui.
+                          Inserimenti, modifiche nome e cancellazioni per questo turno saranno visibili qui.
                         </p>
                       </div>
                     ) : (

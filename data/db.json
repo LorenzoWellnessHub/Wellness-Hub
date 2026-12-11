@@ -1,158 +1,265 @@
 {
+  "pendingCoachRegistrations": [],
+  "utilities": [],
+  "slotRestrictions": {},
   "quotaAmount": 30,
-  "satispayUrl": "+39 333 1234567",
+  "homConfig": {
+    "title": "HOM - Herbalife Opportunity Meeting",
+    "time": "20:30",
+    "notes": ""
+  },
+  "disabledSlots": [
+    "viso_2026-09-28_10:00"
+  ],
+  "members": [
+    {
+      "payments": {
+        "2026-08": false,
+        "2026-07": true
+      },
+      "registrationMonth": "2026-07",
+      "coachId": "coach_1783758911586",
+      "name": "Test Coach",
+      "id": "member_1783758911586_frbs7"
+    },
+    {
+      "payments": {
+        "2026-07": true,
+        "2026-10": true,
+        "2026-08": false
+      },
+      "coachId": "coach_1783759478774",
+      "id": "member_1783759478774_q134g",
+      "name": "Sandro",
+      "registrationMonth": "2026-07"
+    },
+    {
+      "id": "member_1783760358350_4132d",
+      "payments": {
+        "2026-07": true,
+        "2026-08": false
+      },
+      "name": "Test Coach 123",
+      "registrationMonth": "2026-07",
+      "coachId": "coach_1783760358350"
+    },
+    {
+      "name": "prova",
+      "registrationMonth": "2026-07",
+      "coachId": "coach_1783839911036",
+      "id": "member_1783839911036_0ehol",
+      "payments": {
+        "2026-07": true,
+        "2026-08": false
+      }
+    },
+    {
+      "payments": {
+        "2026-08": false,
+        "2026-07": true
+      },
+      "coachId": "coach_1783941485301",
+      "id": "member_1783941485301_jsi9h",
+      "name": "Sandro Test",
+      "registrationMonth": "2026-07"
+    },
+    {
+      "id": "member_1790852269614_hkaqo",
+      "payments": {
+        "2026-10": true,
+        "2026-11": false
+      },
+      "registrationMonth": "2026-10",
+      "quotaAmount": 30,
+      "coachId": "coach_1",
+      "name": "Lorenzo"
+    },
+    {
+      "firstMonthFree": true,
+      "coachId": "coach_2",
+      "id": "member_1792323618060_coach_2",
+      "payments": {
+        "2026-11": true,
+        "2026-09": true,
+        "2026-12": true,
+        "2026-10": true
+      },
+      "registrationMonth": "2026-09",
+      "name": "Anna"
+    }
+  ],
+  "earnings": [],
+  "paypalUrl": "https://paypal.me/LorenzoWellness",
+  "notifications": [
+    {
+      "message": "Il socio \"Test Coach\" (Coach: Test Coach) ha confermato il bonifico di €30 per la quota di Agosto 2026. In attesa di approvazione per lo sblocco.",
+      "title": "🏦 Bonifico Quota Ricevuto - Test Coach (Agosto 2026)",
+      "senderId": "coach_1783758911586",
+      "readBy": [],
+      "senderName": "Test Coach",
+      "recipientId": "admin",
+      "id": "notif_1791023758886_4odqk",
+      "timestamp": 1791023758886
+    },
+    {
+      "recipientId": "coach_1783759478774",
+      "readBy": [],
+      "id": "notif_1790920473189_ij1mf",
+      "message": "Il bonifico di €30 per la quota di Ottobre 2026 (Sandro) è stato verificato e approvato dall'amministratore. Il profilo è ora sbloccato e le prenotazioni sono attive!",
+      "timestamp": 1790920473189,
+      "senderName": "Amministrazione",
+      "title": "✅ Bonifico Approvato - Quota Ottobre 2026",
+      "senderId": "admin"
+    },
+    {
+      "message": "Il socio \"Sandro\" (Coach: Sandro) ha confermato il bonifico di €30 per la quota di Ottobre 2026. CRO/Rif: CRO99887766. Note: Bonifico effettuato online. In attesa di approvazione per lo sblocco.",
+      "title": "🏦 Bonifico Quota Ricevuto - Sandro (Ottobre 2026)",
+      "id": "notif_1790920467266_xsbsi",
+      "senderName": "Sandro",
+      "recipientId": "admin",
+      "timestamp": 1790920467266,
+      "senderId": "coach_1783759478774",
+      "readBy": []
+    }
+  ],
+  "adminPassword": "admin123",
+  "cheques": [],
+  "contacts": [
+    {
+      "id": "contact_1784094893547_hc9ti",
+      "timestamp": 1790511763651,
+      "activityInfo": true,
+      "coachId": "coach_1",
+      "productsPurchased": "Gel detergente, maschera",
+      "contactName": "Lorenzo Fagi",
+      "hasReminder": false,
+      "reminderCompleted": false,
+      "evaluation": true,
+      "sport": true,
+      "skinDate": "2026-07-15",
+      "notes": ""
+    },
+    {
+      "reminderCompleted": false,
+      "coachId": "coach_1",
+      "contactName": "Lorenzo Fagi",
+      "productsPurchased": "Formula 1, aloe, maschera e collagene",
+      "id": "contact_1784095252315_hfz83",
+      "phone": "3911824089",
+      "evaluation": false,
+      "skinDate": "2026-07-15",
+      "hasReminder": true,
+      "sport": true,
+      "activityInfo": true,
+      "reminderNote": "Follow-up contatto",
+      "timestamp": 1790511953994,
+      "notes": "",
+      "reminderDays": 1,
+      "reminderDate": "2026-09-28"
+    },
+    {
+      "smartboxTagliando": false,
+      "timestamp": 1790511936432,
+      "skinDate": "2026-09-27",
+      "notes": "",
+      "sport": false,
+      "hasReminder": true,
+      "reminderDays": 25,
+      "reminderDate": "2026-10-22",
+      "reminderCreatedAt": 1790511936432,
+      "reminderCompleted": false,
+      "coachId": "coach_1",
+      "reminderNote": "Secondo barattolo di collagene",
+      "activityInfo": true,
+      "phone": "2002394213",
+      "id": "contact_1790511936432_d723d",
+      "productsPurchased": "",
+      "contactName": "Loren",
+      "evaluation": false
+    }
+  ],
+  "events": [],
+  "maxFutureWeeks": 2,
+  "paymentRequests": [
+    {
+      "monthLabel": "Agosto 2026",
+      "coachId": "coach_1783758911586",
+      "status": "pending",
+      "createdAt": 1791023758886,
+      "memberName": "Test Coach",
+      "memberId": "member_1783758911586_frbs7",
+      "coachName": "Test Coach",
+      "monthKey": "2026-08",
+      "amount": 30,
+      "id": "preq_1791023758886_d5j8gs"
+    },
+    {
+      "amount": 30,
+      "coachId": "coach_1783759478774",
+      "monthKey": "2026-10",
+      "createdAt": 1790920467266,
+      "processedAt": 1790920473189,
+      "monthLabel": "Ottobre 2026",
+      "coachName": "Sandro",
+      "cro": "CRO99887766",
+      "notes": "Bonifico effettuato online",
+      "memberName": "Sandro",
+      "memberId": "member_1783759478774_q134g",
+      "status": "approved",
+      "id": "preq_1790920467266_lkusdb"
+    }
+  ],
   "iban": "IT12X1234512345123456789012",
+  "satispayUrl": "+39 333 1234567",
   "bookings": [
     {
       "coachId": "coach_1",
-      "guestName": "ciao",
+      "slotId": "viso_2026-10-02_15:00",
       "notes": "(Insieme a: ciao2)",
+      "guestName": "ciao",
       "timestamp": 1790852373269,
-      "slotId": "viso_2026-10-02_15:00",
       "id": "booking_1790852373269_1_yij13"
-    },
-    {
-      "timestamp": 1790852373270,
-      "id": "booking_1790852373269_2_lmo4c",
-      "slotId": "viso_2026-10-02_15:00",
-      "guestName": "ciao2",
-      "notes": "(Insieme a: ciao)",
-      "coachId": "coach_1"
     },
     {
       "slotId": "viso_2026-10-02_15:00",
       "coachId": "coach_1",
-      "notes": "",
+      "notes": "(Insieme a: ciao)",
+      "timestamp": 1790852373270,
+      "id": "booking_1790852373269_2_lmo4c",
+      "guestName": "ciao2"
+    },
+    {
       "timestamp": 1790852387944,
+      "slotId": "viso_2026-10-02_15:00",
+      "coachId": "coach_1",
+      "notes": "",
       "guestName": "ciao ciao",
       "id": "booking_1790852387944_i673f"
     }
   ],
-  "paypalUrl": "https://paypal.me/LorenzoWellness",
-  "firstMonthFree": true,
-  "cheques": [],
-  "disabledSlots": [
-    "viso_2026-09-28_10:00"
-  ],
-  "adminPassword": "admin123",
-  "ibanHolder": "Lorenzo Wellness",
-  "maxFutureWeeks": 2,
-  "shakePartyConfig": {
-    "notes": "",
-    "date": "",
-    "time": "20:30",
-    "title": "Shake Party Mensile"
-  },
-  "notifications": [
-    {
-      "senderId": "coach_1783758911586",
-      "senderName": "Test Coach",
-      "timestamp": 1791023758886,
-      "message": "Il socio \"Test Coach\" (Coach: Test Coach) ha confermato il bonifico di €30 per la quota di Agosto 2026. In attesa di approvazione per lo sblocco.",
-      "readBy": [],
-      "title": "🏦 Bonifico Quota Ricevuto - Test Coach (Agosto 2026)",
-      "recipientId": "admin",
-      "id": "notif_1791023758886_4odqk"
-    },
-    {
-      "readBy": [],
-      "senderName": "Amministrazione",
-      "recipientId": "coach_1783759478774",
-      "title": "✅ Bonifico Approvato - Quota Ottobre 2026",
-      "timestamp": 1790920473189,
-      "id": "notif_1790920473189_ij1mf",
-      "message": "Il bonifico di €30 per la quota di Ottobre 2026 (Sandro) è stato verificato e approvato dall'amministratore. Il profilo è ora sbloccato e le prenotazioni sono attive!",
-      "senderId": "admin"
-    },
-    {
-      "timestamp": 1790920467266,
-      "id": "notif_1790920467266_xsbsi",
-      "senderId": "coach_1783759478774",
-      "title": "🏦 Bonifico Quota Ricevuto - Sandro (Ottobre 2026)",
-      "recipientId": "admin",
-      "message": "Il socio \"Sandro\" (Coach: Sandro) ha confermato il bonifico di €30 per la quota di Ottobre 2026. CRO/Rif: CRO99887766. Note: Bonifico effettuato online. In attesa di approvazione per lo sblocco.",
-      "readBy": [],
-      "senderName": "Sandro"
-    }
-  ],
-  "earnings": [],
-  "contacts": [
-    {
-      "hasReminder": false,
-      "sport": true,
-      "activityInfo": true,
-      "evaluation": true,
-      "skinDate": "2026-07-15",
-      "notes": "",
-      "reminderCompleted": false,
-      "contactName": "Lorenzo Fagi",
-      "coachId": "coach_1",
-      "productsPurchased": "Gel detergente, maschera",
-      "id": "contact_1784094893547_hc9ti",
-      "timestamp": 1790511763651
-    },
-    {
-      "reminderDays": 1,
-      "timestamp": 1790511953994,
-      "sport": true,
-      "contactName": "Lorenzo Fagi",
-      "activityInfo": true,
-      "id": "contact_1784095252315_hfz83",
-      "reminderNote": "Follow-up contatto",
-      "coachId": "coach_1",
-      "notes": "",
-      "reminderCompleted": false,
-      "evaluation": false,
-      "reminderDate": "2026-09-28",
-      "skinDate": "2026-07-15",
-      "hasReminder": true,
-      "productsPurchased": "Formula 1, aloe, maschera e collagene",
-      "phone": "3911824089"
-    },
-    {
-      "hasReminder": true,
-      "id": "contact_1790511936432_d723d",
-      "evaluation": false,
-      "skinDate": "2026-09-27",
-      "reminderNote": "Secondo barattolo di collagene",
-      "sport": false,
-      "reminderDate": "2026-10-22",
-      "coachId": "coach_1",
-      "contactName": "Loren",
-      "activityInfo": true,
-      "timestamp": 1790511936432,
-      "reminderCreatedAt": 1790511936432,
-      "phone": "2002394213",
-      "notes": "",
-      "reminderCompleted": false,
-      "smartboxTagliando": false,
-      "reminderDays": 25,
-      "productsPurchased": ""
-    }
-  ],
   "coaches": [
     {
-      "acceptedRules": true,
-      "name": "Lorenzo",
-      "isAdmin": true,
-      "color": "emerald",
       "pin": "1234",
-      "id": "coach_1"
+      "acceptedRules": true,
+      "color": "emerald",
+      "id": "coach_1",
+      "name": "Lorenzo",
+      "isAdmin": true
     },
     {
-      "name": "Anna",
       "id": "coach_2",
+      "name": "Anna",
       "color": "purple"
     },
     {
+      "name": "Marco",
       "color": "amber",
-      "id": "coach_3",
-      "name": "Marco"
+      "id": "coach_3"
     },
     {
-      "id": "coach_4",
+      "color": "blue",
       "name": "Sofia",
-      "color": "blue"
+      "id": "coach_4"
     },
     {
       "isAdmin": false,
@@ -162,189 +269,125 @@
       "id": "coach_1783758911586"
     },
     {
-      "isAdmin": false,
-      "name": "Sandro",
-      "pin": "",
+      "color": "emerald",
       "id": "coach_1783759478774",
-      "color": "emerald"
-    },
-    {
-      "color": "emerald",
-      "id": "coach_1783760358350",
-      "isAdmin": false,
-      "name": "Test Coach 123",
-      "pin": ""
-    },
-    {
-      "id": "coach_1783839911036",
-      "name": "prova",
-      "color": "emerald",
-      "isAdmin": false,
-      "pin": ""
-    },
-    {
-      "isAdmin": false,
-      "id": "coach_1783941485301",
-      "pin": "",
-      "color": "emerald",
-      "name": "Sandro Test"
-    }
-  ],
-  "members": [
-    {
-      "payments": {
-        "2026-08": false,
-        "2026-07": true
-      },
-      "name": "Test Coach",
-      "registrationMonth": "2026-07",
-      "coachId": "coach_1783758911586",
-      "id": "member_1783758911586_frbs7"
-    },
-    {
-      "id": "member_1783759478774_q134g",
       "name": "Sandro",
-      "payments": {
-        "2026-08": false,
-        "2026-10": true,
-        "2026-07": true
-      },
-      "registrationMonth": "2026-07",
-      "coachId": "coach_1783759478774"
+      "isAdmin": false,
+      "pin": ""
     },
     {
-      "coachId": "coach_1783760358350",
+      "isAdmin": false,
       "name": "Test Coach 123",
-      "registrationMonth": "2026-07",
-      "payments": {
-        "2026-08": false,
-        "2026-07": true
-      },
-      "id": "member_1783760358350_4132d"
+      "color": "emerald",
+      "pin": "",
+      "id": "coach_1783760358350"
     },
     {
-      "id": "member_1783839911036_0ehol",
-      "payments": {
-        "2026-08": false,
-        "2026-07": true
-      },
-      "name": "prova",
-      "coachId": "coach_1783839911036",
-      "registrationMonth": "2026-07"
+      "color": "emerald",
+      "id": "coach_1783839911036",
+      "isAdmin": false,
+      "pin": "",
+      "name": "prova"
     },
     {
-      "payments": {
-        "2026-08": false,
-        "2026-07": true
-      },
       "name": "Sandro Test",
-      "registrationMonth": "2026-07",
-      "id": "member_1783941485301_jsi9h",
-      "coachId": "coach_1783941485301"
-    },
-    {
-      "name": "Lorenzo",
-      "id": "member_1790852269614_hkaqo",
-      "quotaAmount": 30,
-      "coachId": "coach_1",
-      "registrationMonth": "2026-10",
-      "payments": {
-        "2026-10": true,
-        "2026-11": false
-      }
-    },
-    {
-      "id": "member_1792323618060_coach_2",
-      "name": "Anna",
-      "coachId": "coach_2",
-      "payments": {
-        "2026-09": true,
-        "2026-10": true,
-        "2026-11": true,
-        "2026-12": true
-      },
-      "registrationMonth": "2026-09",
-      "firstMonthFree": true
+      "color": "emerald",
+      "isAdmin": false,
+      "pin": "",
+      "id": "coach_1783941485301"
     }
   ],
-  "events": [],
+  "firstMonthFree": true,
+  "ibanHolder": "Lorenzo Wellness",
   "slots": [
     {
-      "slotType": "fisso",
       "isCustom": true,
       "date": "2026-09-28",
-      "id": "viso_2026-09-28_15:00",
       "treatmentType": "viso",
+      "slotType": "fisso",
+      "id": "viso_2026-09-28_15:00",
       "time": "15:00"
     },
     {
+      "time": "10:00",
+      "date": "2026-10-10",
+      "slotType": "extra",
+      "id": "viso_2026-10-10_10:00",
+      "treatmentType": "viso",
+      "isCustom": true
+    },
+    {
+      "treatmentType": "viso",
+      "isCustom": true,
+      "id": "viso_2026-10-10_12:00",
+      "time": "12:00",
+      "slotType": "extra",
+      "date": "2026-10-10"
+    },
+    {
       "date": "2026-10-10",
       "treatmentType": "viso",
       "isCustom": true,
-      "time": "10:00",
-      "slotType": "extra",
-      "id": "viso_2026-10-10_10:00"
-    },
-    {
-      "slotType": "extra",
-      "date": "2026-10-10",
-      "isCustom": true,
-      "time": "12:00",
-      "id": "viso_2026-10-10_12:00",
-      "treatmentType": "viso"
-    },
-    {
       "time": "14:30",
       "id": "viso_2026-10-10_14:30",
-      "date": "2026-10-10",
-      "isCustom": true,
-      "slotType": "extra",
-      "treatmentType": "viso"
+      "slotType": "extra"
     },
     {
       "time": "16:00",
-      "treatmentType": "viso",
-      "id": "viso_2026-10-10_16:00",
-      "isCustom": true,
       "date": "2026-10-10",
+      "isCustom": true,
+      "id": "viso_2026-10-10_16:00",
+      "treatmentType": "viso",
       "slotType": "extra"
     }
   ],
-  "pendingCoachRegistrations": [],
-  "paymentRequests": [
+  "shakePartyConfig": {
+    "title": "Shake Party Mensile",
+    "date": "",
+    "time": "20:30",
+    "notes": ""
+  },
+  "bookingLogs": [
     {
-      "memberId": "member_1783758911586_frbs7",
-      "id": "preq_1791023758886_d5j8gs",
-      "amount": 30,
-      "coachId": "coach_1783758911586",
-      "monthLabel": "Agosto 2026",
-      "createdAt": 1791023758886,
-      "status": "pending",
-      "coachName": "Test Coach",
-      "memberName": "Test Coach",
-      "monthKey": "2026-08"
+      "id": "blog_1796985278203_fftknb",
+      "timestamp": 1796985278203,
+      "action": "deleted",
+      "bookingId": "booking_1796985278005_vxmkr",
+      "slotId": "viso_2026-12-18_15:00",
+      "guestName": "__TEST_LOG_GUEST_RENAMED__",
+      "coachId": "coach_2",
+      "coachName": "Anna",
+      "actorName": "Lorenzo (Admin)",
+      "actorCoachId": "coach_1",
+      "details": "Prenotazione eliminata (inserita originariamente il 11/12/2026, 11:34:38)"
     },
     {
-      "coachName": "Sandro",
-      "amount": 30,
-      "processedAt": 1790920473189,
-      "coachId": "coach_1783759478774",
-      "memberName": "Sandro",
-      "notes": "Bonifico effettuato online",
-      "status": "approved",
-      "monthKey": "2026-10",
-      "monthLabel": "Ottobre 2026",
-      "id": "preq_1790920467266_lkusdb",
-      "cro": "CRO99887766",
-      "memberId": "member_1783759478774_q134g",
-      "createdAt": 1790920467266
+      "id": "blog_1796985278124_texuzd",
+      "timestamp": 1796985278124,
+      "action": "updated",
+      "bookingId": "booking_1796985278005_vxmkr",
+      "slotId": "viso_2026-12-18_15:00",
+      "guestName": "__TEST_LOG_GUEST_RENAMED__",
+      "coachId": "coach_2",
+      "coachName": "Anna",
+      "actorName": "Lorenzo (Admin)",
+      "actorCoachId": "coach_1",
+      "details": "Nome: \"__TEST_LOG_GUEST__\" → \"__TEST_LOG_GUEST_RENAMED__\"",
+      "previousValue": "__TEST_LOG_GUEST__",
+      "newValue": "__TEST_LOG_GUEST_RENAMED__"
+    },
+    {
+      "id": "blog_1796985278005_as378v",
+      "timestamp": 1796985278005,
+      "action": "created",
+      "bookingId": "booking_1796985278005_vxmkr",
+      "slotId": "viso_2026-12-18_15:00",
+      "guestName": "__TEST_LOG_GUEST__",
+      "coachId": "coach_2",
+      "coachName": "Anna",
+      "actorName": "Anna",
+      "actorCoachId": "coach_2",
+      "details": "Prenotazione singola • Stato iniziale: Confermato"
     }
-  ],
-  "utilities": [],
-  "homConfig": {
-    "time": "20:30",
-    "notes": "",
-    "title": "HOM - Herbalife Opportunity Meeting"
-  },
-  "slotRestrictions": {}
+  ]
 }

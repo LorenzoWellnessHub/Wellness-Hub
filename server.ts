@@ -228,6 +228,10 @@ function normalizeDbState(state: any): DbState {
 
 // Ensure state is loaded from Firestore
 async function ensureDbLoaded(): Promise<void> {
+  // Never overwrite newer in-memory mutations with stale Firestore data while a save is pending
+  if (cachedState && (isSaving || needsSave)) {
+    return;
+  }
   const now = Date.now();
   if (cachedState && (now - lastLoadTime < CACHE_TTL_MS)) {
     return;
@@ -241,9 +245,12 @@ async function ensureDbLoaded(): Promise<void> {
       console.log('Fetching state from Firestore...');
       const stateFromFirestore = await loadDbFromFirestore();
       if (stateFromFirestore) {
-        cachedState = normalizeDbState(stateFromFirestore);
-        lastLoadTime = Date.now();
-        console.log('Successfully loaded and normalized state from Firestore');
+        // Re-check before overwriting in case a write started while load was in flight
+        if (!isSaving && !needsSave) {
+          cachedState = normalizeDbState(stateFromFirestore);
+          lastLoadTime = Date.now();
+          console.log('Successfully loaded and normalized state from Firestore');
+        }
       } else {
         console.log('No state in Firestore. Seeding database state...');
         const initialLocalState = readLocalDb();
@@ -254,7 +261,9 @@ async function ensureDbLoaded(): Promise<void> {
       }
     } catch (err) {
       console.error('Error loading state from Firestore, falling back to local file:', err);
-      cachedState = readLocalDb();
+      if (!cachedState) {
+        cachedState = readLocalDb();
+      }
     } finally {
       dbLoadPromise = null;
     }
@@ -273,26 +282,34 @@ function readDb(): DbState {
 
 let isSaving = false;
 let needsSave = false;
+let activeSavePromise: Promise<void> | null = null;
 
-async function triggerFirestoreSave() {
+function triggerFirestoreSave(): Promise<void> {
   if (isSaving) {
     needsSave = true;
-    return;
+    return activeSavePromise || Promise.resolve();
   }
   isSaving = true;
   needsSave = false;
-  try {
-    if (cachedState) {
-      await saveDbToFirestore(cachedState);
+
+  activeSavePromise = (async () => {
+    try {
+      do {
+        needsSave = false;
+        if (cachedState) {
+          await saveDbToFirestore(cachedState);
+          lastLoadTime = Date.now();
+        }
+      } while (needsSave);
+    } catch (err) {
+      console.error('Error writing state to Firestore:', err);
+    } finally {
+      isSaving = false;
+      activeSavePromise = null;
     }
-  } catch (err) {
-    console.error('Error writing state to Firestore background queue:', err);
-  } finally {
-    isSaving = false;
-    if (needsSave) {
-      triggerFirestoreSave();
-    }
-  }
+  })();
+
+  return activeSavePromise;
 }
 
 async function writeDb(state: DbState): Promise<void> {
@@ -312,8 +329,8 @@ async function writeDb(state: DbState): Promise<void> {
     console.error('Error launching write local backup:', e);
   }
 
-  // Trigger Firestore save in background queue without awaiting it
-  triggerFirestoreSave();
+  // Await Firestore persistence so audit logs & mutations are durable before responding
+  await triggerFirestoreSave();
 }
 
 // Middleware: Intercept all API routes and ensure Firestore data is loaded
@@ -755,11 +772,11 @@ function addBookingLog(
     guestName: entry.guestName,
     coachId: entry.coachId,
     coachName: entry.coachName,
-    actorCoachId: entry.actorCoachId,
     actorName: entry.actorName,
-    details: entry.details,
-    previousValue: entry.previousValue,
-    newValue: entry.newValue,
+    ...(entry.actorCoachId !== undefined ? { actorCoachId: entry.actorCoachId } : {}),
+    ...(entry.details !== undefined ? { details: entry.details } : {}),
+    ...(entry.previousValue !== undefined ? { previousValue: entry.previousValue } : {}),
+    ...(entry.newValue !== undefined ? { newValue: entry.newValue } : {}),
   };
   db.bookingLogs.unshift(logEntry);
   if (db.bookingLogs.length > 500) {
@@ -783,19 +800,58 @@ function formatRomeTimestamp(ts: number): string {
   }
 }
 
+// Merge persisted audit logs with synthesized creation entries for pre-existing bookings
+function getMergedBookingLogs(db: DbState): BookingAuditLog[] {
+  const persistedLogs: BookingAuditLog[] = Array.isArray(db.bookingLogs) ? [...db.bookingLogs] : [];
+  const loggedCreationIds = new Set(
+    persistedLogs
+      .filter(l => l.action === 'created' || l.action === 'created_public')
+      .map(l => l.bookingId)
+  );
+
+  const computedBookings = computeBookingsWithStatus(db.bookings || []);
+  const synthesizedLogs: BookingAuditLog[] = [];
+
+  for (const bk of computedBookings) {
+    if (loggedCreationIds.has(bk.id)) continue;
+    const ownerCoach = db.coaches.find(c => c.id === bk.coachId);
+    const coachName = ownerCoach?.name || 'Coach';
+    const isPublic = Boolean(bk.notes && bk.notes.toLowerCase().includes('link cliente'));
+    const pairPart = bk.pairGuestName ? `In coppia con ${bk.pairGuestName}` : 'Prenotazione singola';
+    const statusPart = bk.status === 'riserva' ? 'Riserva' : 'Confermato';
+
+    synthesizedLogs.push({
+      id: `legacy_${bk.id}`,
+      timestamp: bk.timestamp || 0,
+      action: isPublic ? 'created_public' : 'created',
+      bookingId: bk.id,
+      slotId: bk.slotId,
+      guestName: bk.guestName,
+      coachId: bk.coachId,
+      coachName,
+      actorCoachId: isPublic ? 'public_link' : bk.coachId,
+      actorName: isPublic ? 'Link Cliente (Autonomo)' : coachName,
+      details: `${pairPart} • Stato attuale: ${statusPart} (prenotazione già presente in elenco)`,
+    });
+  }
+
+  return [...persistedLogs, ...synthesizedLogs];
+}
+
 // GET booking audit logs (Admin only)
 app.get('/api/admin/booking-logs', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const db = readDb();
-  const adminPwdHeader = String(req.headers['x-admin-password'] || '');
-  const coachIdHeader = String(req.headers['x-coach-id'] || req.query.requesterCoachId || '');
+  const adminPwdHeader = String(req.headers['x-admin-password'] || '').trim();
+  const coachIdHeader = String(req.headers['x-coach-id'] || req.query.requesterCoachId || '').trim();
   const requestingCoach = db.coaches.find(c => c.id === coachIdHeader);
-  const expectedPwd = db.adminPassword || 'admin123';
+  const expectedPwd = (db.adminPassword || 'admin123').trim();
 
   if (adminPwdHeader !== expectedPwd && !requestingCoach?.isAdmin) {
     return res.status(403).json({ error: 'Accesso riservato agli amministratori.' });
   }
 
-  let logs = [...(db.bookingLogs || [])];
+  let logs = getMergedBookingLogs(db);
   const slotIdFilter = typeof req.query.slotId === 'string' ? req.query.slotId.trim() : '';
   const coachIdFilter = typeof req.query.coachId === 'string' ? req.query.coachId.trim() : '';
   const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim() : '';
@@ -1582,7 +1638,22 @@ app.delete('/api/slots/:id', async (req, res) => {
     db.disabledSlots.push(id);
   }
 
-  // Cascade delete bookings for this slot
+  // Log and cascade delete bookings for this slot
+  const removedBookings = db.bookings.filter(b => b.slotId === id);
+  removedBookings.forEach(bk => {
+    const ownerCoach = db.coaches.find(c => c.id === bk.coachId);
+    addBookingLog(db, {
+      action: 'deleted',
+      bookingId: bk.id,
+      slotId: bk.slotId,
+      guestName: bk.guestName,
+      coachId: bk.coachId,
+      coachName: ownerCoach?.name || 'Coach',
+      actorName: 'Admin (Rimozione turno)',
+      details: `Eliminata insieme al turno (inserita originariamente il ${formatRomeTimestamp(bk.timestamp)})`,
+    });
+  });
+
   db.bookings = db.bookings.filter(b => b.slotId !== id);
   await writeDb(db);
   res.json({ success: true });
@@ -1612,7 +1683,25 @@ app.delete('/api/slots/day/:date', async (req, res) => {
     }
   });
 
-  // Also remove bookings for this day and treatmentType
+  // Log and remove bookings for this day and treatmentType
+  const removedDayBookings = db.bookings.filter(b => {
+    const parts = b.slotId.split('_');
+    return parts[0] === targetType && parts[1] === date;
+  });
+  removedDayBookings.forEach(bk => {
+    const ownerCoach = db.coaches.find(c => c.id === bk.coachId);
+    addBookingLog(db, {
+      action: 'deleted',
+      bookingId: bk.id,
+      slotId: bk.slotId,
+      guestName: bk.guestName,
+      coachId: bk.coachId,
+      coachName: ownerCoach?.name || 'Coach',
+      actorName: 'Admin (Rimozione giornata)',
+      details: `Eliminata insieme ai turni del ${date} (inserita originariamente il ${formatRomeTimestamp(bk.timestamp)})`,
+    });
+  });
+
   db.bookings = db.bookings.filter(b => {
     const parts = b.slotId.split('_');
     return !(parts[0] === targetType && parts[1] === date);
