@@ -175,4 +175,20 @@ export interface HomConfig {
   notes?: string;
 }
 
+export type BookingAuditAction = 'created' | 'created_public' | 'updated' | 'deleted';
 
+export interface BookingAuditLog {
+  id: string;
+  timestamp: number;
+  action: BookingAuditAction;
+  bookingId: string;
+  slotId: string;
+  guestName: string;
+  coachId: string;
+  coachName: string;
+  actorCoachId?: string;
+  actorName: string;
+  details?: string;
+  previousValue?: string;
+  newValue?: string;
+}

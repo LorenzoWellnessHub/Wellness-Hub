@@ -98,6 +98,25 @@
         "regolamento": { "type": "string" },
         "slotRestrictions": { "type": "object" }
       }
+    },
+    "BookingAuditLog": {
+      "title": "BookingAuditLog",
+      "description": "Chronological audit trail of booking additions, edits, and deletions (capped to latest 500 entries)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "action": { "type": "string", "enum": ["created", "created_public", "updated", "deleted"] },
+        "bookingId": { "type": "string" },
+        "slotId": { "type": "string" },
+        "guestName": { "type": "string" },
+        "coachId": { "type": "string" },
+        "coachName": { "type": "string" },
+        "actorCoachId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "details": { "type": "string" }
+      },
+      "required": ["id", "timestamp", "action", "bookingId", "slotId", "guestName", "coachId", "coachName", "actorName"]
     }
   },
   "firestore": {

@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { Booking, ComputedBooking, Coach, Slot, SlotSummary, TreatmentType, Member, PaymentRequest, CoachRegistration, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact } from './src/types';
+import { Booking, ComputedBooking, Coach, Slot, SlotSummary, TreatmentType, Member, PaymentRequest, CoachRegistration, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact, BookingAuditLog } from './src/types';
 import { loadDbFromFirestore, saveDbToFirestore, firebaseConfig, dbId } from './src/firebase-db';
 
 const app = express();
@@ -50,6 +50,7 @@ interface DbState {
   };
   standardVisoDays?: number[];
   firstMonthFree?: boolean;
+  bookingLogs?: BookingAuditLog[];
 }
 
 let cachedState: DbState | null = null;
@@ -168,6 +169,9 @@ function normalizeDbState(state: any): DbState {
   }
   if (!state.contacts) {
     state.contacts = [];
+  }
+  if (!state.bookingLogs) {
+    state.bookingLogs = [];
   }
   
   // Auto-populate members from bookings if empty
@@ -731,6 +735,84 @@ app.get('/api/admin/config', (req, res) => {
     firstMonthFree: db.firstMonthFree !== undefined ? db.firstMonthFree : true,
     standardVisoDays: Array.isArray(db.standardVisoDays) ? db.standardVisoDays : [0, 2, 4]
   });
+});
+
+// Helper to append an audit log entry for booking actions (capped at 500 entries to protect Firestore 1MB doc limit)
+function addBookingLog(
+  db: DbState,
+  entry: Omit<BookingAuditLog, 'id' | 'timestamp'> & { timestamp?: number }
+) {
+  if (!db.bookingLogs) {
+    db.bookingLogs = [];
+  }
+  const ts = entry.timestamp || Date.now();
+  const logEntry: BookingAuditLog = {
+    id: `blog_${ts}_${Math.random().toString(36).substr(2, 6)}`,
+    timestamp: ts,
+    action: entry.action,
+    bookingId: entry.bookingId,
+    slotId: entry.slotId,
+    guestName: entry.guestName,
+    coachId: entry.coachId,
+    coachName: entry.coachName,
+    actorCoachId: entry.actorCoachId,
+    actorName: entry.actorName,
+    details: entry.details,
+    previousValue: entry.previousValue,
+    newValue: entry.newValue,
+  };
+  db.bookingLogs.unshift(logEntry);
+  if (db.bookingLogs.length > 500) {
+    db.bookingLogs = db.bookingLogs.slice(0, 500);
+  }
+}
+
+function formatRomeTimestamp(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('it-IT', {
+      timeZone: 'Europe/Rome',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(ts));
+  } catch {
+    return new Date(ts).toISOString();
+  }
+}
+
+// GET booking audit logs (Admin only)
+app.get('/api/admin/booking-logs', (req, res) => {
+  const db = readDb();
+  const adminPwdHeader = String(req.headers['x-admin-password'] || '');
+  const coachIdHeader = String(req.headers['x-coach-id'] || req.query.requesterCoachId || '');
+  const requestingCoach = db.coaches.find(c => c.id === coachIdHeader);
+  const expectedPwd = db.adminPassword || 'admin123';
+
+  if (adminPwdHeader !== expectedPwd && !requestingCoach?.isAdmin) {
+    return res.status(403).json({ error: 'Accesso riservato agli amministratori.' });
+  }
+
+  let logs = [...(db.bookingLogs || [])];
+  const slotIdFilter = typeof req.query.slotId === 'string' ? req.query.slotId.trim() : '';
+  const coachIdFilter = typeof req.query.coachId === 'string' ? req.query.coachId.trim() : '';
+  const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+  const limitNum = Math.min(500, Math.max(1, parseInt(String(req.query.limit || '200'), 10) || 200));
+
+  if (slotIdFilter) {
+    logs = logs.filter(l => l.slotId === slotIdFilter);
+  }
+  if (coachIdFilter && coachIdFilter !== 'all') {
+    logs = logs.filter(l => l.coachId === coachIdFilter);
+  }
+  if (actionFilter && actionFilter !== 'all') {
+    logs = logs.filter(l => l.action === actionFilter);
+  }
+
+  logs.sort((a, b) => b.timestamp - a.timestamp);
+  res.json(logs.slice(0, limitNum));
 });
 
 // POST update admin configuration
@@ -1712,7 +1794,7 @@ app.get('/api/bookings', (req, res) => {
 
 // POST a new booking
 app.post('/api/bookings', async (req, res) => {
-  const { slotId, coachId, guestName, secondGuestName, partySize, notes } = req.body;
+  const { slotId, coachId, guestName, secondGuestName, partySize, notes, actorCoachId, isAdminActor } = req.body;
   if (!slotId || !coachId || !guestName) {
     return res.status(400).json({ error: 'Missing booking details' });
   }
@@ -1858,6 +1940,12 @@ app.post('/api/bookings', async (req, res) => {
   }
 
   const finalCoachId = (member && member.coachId) ? member.coachId : coachId;
+  const ownerCoach = db.coaches.find(c => c.id === finalCoachId);
+  const ownerCoachName = ownerCoach?.name || coach.name || 'Coach';
+  const actorCoach = actorCoachId ? db.coaches.find(c => c.id === actorCoachId) : ownerCoach;
+  const actorLabel = isAdminActor
+    ? `${actorCoach?.name || 'Admin'} (Admin)`
+    : (actorCoach?.name || ownerCoachName);
   const timestamp = Date.now();
 
   if (requestedPartySize === 2) {
@@ -1885,10 +1973,37 @@ app.post('/api/bookings', async (req, res) => {
     };
 
     db.bookings.push(b1, b2);
-    await writeDb(db);
 
     const allComputed = computeBookingsWithStatus(db.bookings);
     const created1 = allComputed.find(b => b.id === b1.id);
+    const created2 = allComputed.find(b => b.id === b2.id);
+
+    addBookingLog(db, {
+      timestamp,
+      action: 'created',
+      bookingId: b1.id,
+      slotId,
+      guestName: normalizedName,
+      coachId: finalCoachId,
+      coachName: ownerCoachName,
+      actorCoachId: actorCoach?.id || finalCoachId,
+      actorName: actorLabel,
+      details: `Inserito in coppia con ${sName} • Stato iniziale: ${created1?.status === 'riserva' ? 'Riserva' : 'Confermato'}`,
+    });
+    addBookingLog(db, {
+      timestamp: timestamp + 1,
+      action: 'created',
+      bookingId: b2.id,
+      slotId,
+      guestName: sName,
+      coachId: finalCoachId,
+      coachName: ownerCoachName,
+      actorCoachId: actorCoach?.id || finalCoachId,
+      actorName: actorLabel,
+      details: `Inserito in coppia con ${normalizedName} • Stato iniziale: ${created2?.status === 'riserva' ? 'Riserva' : 'Confermato'}`,
+    });
+
+    await writeDb(db);
     res.json(created1 || b1);
   } else {
     const newBooking: Booking = {
@@ -1901,11 +2016,25 @@ app.post('/api/bookings', async (req, res) => {
     };
 
     db.bookings.push(newBooking);
-    await writeDb(db);
 
     // Recompute with new booking and return the specific computed booking
     const allComputed = computeBookingsWithStatus(db.bookings);
     const created = allComputed.find(b => b.id === newBooking.id);
+
+    addBookingLog(db, {
+      timestamp,
+      action: 'created',
+      bookingId: newBooking.id,
+      slotId,
+      guestName: normalizedName,
+      coachId: finalCoachId,
+      coachName: ownerCoachName,
+      actorCoachId: actorCoach?.id || finalCoachId,
+      actorName: actorLabel,
+      details: `Prenotazione singola • Stato iniziale: ${created?.status === 'riserva' ? 'Riserva' : 'Confermato'}`,
+    });
+
+    await writeDb(db);
     res.json(created || newBooking);
   }
 });
@@ -2325,6 +2454,24 @@ app.post('/api/public-bookings', async (req, res) => {
     readBy: []
   });
 
+  // Audit log for public client bookings
+  const computedAfterPublic = computeBookingsWithStatus(db.bookings);
+  bookingsCreated.forEach(bk => {
+    const comp = computedAfterPublic.find(x => x.id === bk.id);
+    addBookingLog(db, {
+      timestamp: bk.timestamp,
+      action: 'created_public',
+      bookingId: bk.id,
+      slotId,
+      guestName: bk.guestName,
+      coachId,
+      coachName: coach.name,
+      actorCoachId: 'public_link',
+      actorName: 'Link Cliente (Autonomo)',
+      details: `${requestedSize === 2 ? `Coppia da Link Cliente${bk.pairGuestName ? ` con ${bk.pairGuestName}` : ''}` : 'Prenotazione singola da Link Cliente'} • Stato iniziale: ${comp?.status === 'riserva' ? 'Riserva' : 'Confermato'}`,
+    });
+  });
+
   await writeDb(db);
 
   res.json({ success: true, bookings: bookingsCreated });
@@ -2333,7 +2480,7 @@ app.post('/api/public-bookings', async (req, res) => {
 // PUT (edit) a booking
 app.put('/api/bookings/:id', async (req, res) => {
   const { id } = req.params;
-  const { guestName, notes, slotId, requesterCoachId } = req.body;
+  const { guestName, notes, slotId, requesterCoachId, actorCoachId, isAdminActor } = req.body;
 
   const db = readDb();
   const bookingIdx = db.bookings.findIndex(b => b.id === id);
@@ -2342,14 +2489,22 @@ app.put('/api/bookings/:id', async (req, res) => {
   }
 
   const booking = db.bookings[bookingIdx];
+  const oldName = booking.guestName;
+  const oldNotes = booking.notes || '';
+  const oldSlotId = booking.slotId;
 
-  // Restrict to the owner coach of this booking
-  if (booking.coachId !== requesterCoachId) {
+  // Restrict to the owner coach of this booking (or admin)
+  const adminPwdHeader = String(req.headers['x-admin-password'] || '');
+  const expectedPwd = db.adminPassword || 'admin123';
+  const actorCoach = db.coaches.find(c => c.id === (actorCoachId || requesterCoachId));
+  const isAuthorizedAdmin = adminPwdHeader === expectedPwd || !!actorCoach?.isAdmin;
+  if (booking.coachId !== requesterCoachId && !isAuthorizedAdmin) {
     return res.status(403).json({ error: 'Non puoi modificare la prenotazione di un altro coach' });
   }
 
+  let normalizedName: string | undefined;
   if (guestName !== undefined) {
-    const normalizedName = guestName.trim();
+    normalizedName = guestName.trim();
     if (normalizedName.length === 0) {
       return res.status(400).json({ error: 'Il nome dell\'ospite non può essere vuoto.' });
     }
@@ -2415,7 +2570,6 @@ app.put('/api/bookings/:id', async (req, res) => {
       });
     }
 
-    db.bookings[bookingIdx].guestName = normalizedName;
   }
 
   // 40-minute / concurrency validation for body evaluations if slotId is being updated
@@ -2458,9 +2612,13 @@ app.put('/api/bookings/:id', async (req, res) => {
     }
   }
 
-  if (guestName !== undefined) {
-    const oldName = db.bookings[bookingIdx].guestName;
-    db.bookings[bookingIdx].guestName = guestName;
+  const changeDescriptions: string[] = [];
+
+  if (normalizedName !== undefined) {
+    db.bookings[bookingIdx].guestName = normalizedName;
+    if (normalizedName !== oldName) {
+      changeDescriptions.push(`Nome: "${oldName}" → "${normalizedName}"`);
+    }
 
     // If this booking has a companion in the same group, sync the companion's pairGuestName
     const currentGroupId = db.bookings[bookingIdx].groupId;
@@ -2470,14 +2628,45 @@ app.put('/api/bookings/:id', async (req, res) => {
     ));
 
     if (companion) {
-      companion.pairGuestName = guestName;
+      companion.pairGuestName = normalizedName;
       if (companion.notes && oldName) {
-        companion.notes = companion.notes.replace(oldName, guestName);
+        companion.notes = companion.notes.replace(oldName, normalizedName);
       }
     }
   }
-  if (notes !== undefined) db.bookings[bookingIdx].notes = notes;
-  if (slotId !== undefined) db.bookings[bookingIdx].slotId = slotId;
+  if (notes !== undefined) {
+    db.bookings[bookingIdx].notes = notes;
+    if (notes !== oldNotes) {
+      changeDescriptions.push('Note aggiornate');
+    }
+  }
+  if (slotId !== undefined) {
+    db.bookings[bookingIdx].slotId = slotId;
+    if (slotId !== oldSlotId) {
+      changeDescriptions.push(`Turno spostato da ${oldSlotId} a ${slotId}`);
+    }
+  }
+
+  if (changeDescriptions.length > 0) {
+    const ownerCoach = db.coaches.find(c => c.id === db.bookings[bookingIdx].coachId);
+    const actorLabel = (isAdminActor || (actorCoach?.isAdmin && actorCoach.id !== db.bookings[bookingIdx].coachId))
+      ? `${actorCoach?.name || 'Admin'} (Admin)`
+      : (actorCoach?.name || ownerCoach?.name || 'Coach');
+
+    addBookingLog(db, {
+      action: 'updated',
+      bookingId: id,
+      slotId: db.bookings[bookingIdx].slotId,
+      guestName: db.bookings[bookingIdx].guestName,
+      coachId: db.bookings[bookingIdx].coachId,
+      coachName: ownerCoach?.name || 'Coach',
+      actorCoachId: actorCoach?.id || requesterCoachId,
+      actorName: actorLabel,
+      details: changeDescriptions.join(' • '),
+      previousValue: oldName,
+      newValue: db.bookings[bookingIdx].guestName,
+    });
+  }
 
   await writeDb(db);
 
@@ -2489,7 +2678,7 @@ app.put('/api/bookings/:id', async (req, res) => {
 // DELETE a booking
 app.delete('/api/bookings/:id', async (req, res) => {
   const { id } = req.params;
-  const { coachId } = req.query;
+  const { coachId, actorCoachId, isAdminActor } = req.query;
 
   const db = readDb();
   const booking = db.bookings.find(b => b.id === id);
@@ -2498,10 +2687,32 @@ app.delete('/api/bookings/:id', async (req, res) => {
   }
 
   // Restrict to the owner coach of this booking (unless admin)
+  const adminPwdHeader = String(req.headers['x-admin-password'] || '');
+  const expectedPwd = db.adminPassword || 'admin123';
   const requestingCoach = db.coaches.find(c => c.id === coachId);
-  if (booking.coachId !== coachId && !requestingCoach?.isAdmin) {
+  const actorCoach = db.coaches.find(c => c.id === (actorCoachId || coachId));
+  const isAuthorizedAdmin = adminPwdHeader === expectedPwd || !!requestingCoach?.isAdmin || !!actorCoach?.isAdmin;
+
+  if (booking.coachId !== coachId && !isAuthorizedAdmin) {
     return res.status(403).json({ error: 'Non sei autorizzato a cancellare la prenotazione di un altro coach' });
   }
+
+  const ownerCoach = db.coaches.find(c => c.id === booking.coachId);
+  const actorLabel = (isAdminActor === 'true' || (actorCoach?.isAdmin && actorCoach.id !== booking.coachId))
+    ? `${actorCoach?.name || 'Admin'} (Admin)`
+    : (actorCoach?.name || ownerCoach?.name || 'Coach');
+
+  addBookingLog(db, {
+    action: 'deleted',
+    bookingId: booking.id,
+    slotId: booking.slotId,
+    guestName: booking.guestName,
+    coachId: booking.coachId,
+    coachName: ownerCoach?.name || 'Coach',
+    actorCoachId: String(actorCoachId || coachId || ''),
+    actorName: actorLabel,
+    details: `Prenotazione eliminata (inserita originariamente il ${formatRomeTimestamp(booking.timestamp)})`,
+  });
 
   // If this booking had a companion in the same group or mutual pair info, clear the companion's pair reference
   if (booking.groupId) {

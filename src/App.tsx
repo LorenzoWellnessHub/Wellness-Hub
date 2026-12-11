@@ -43,9 +43,12 @@ import {
   Minimize2,
   RotateCcw,
   Filter,
-  Search
+  Search,
+  History,
+  ListOrdered,
+  ArrowUpDown
 } from 'lucide-react';
-import { Coach, Slot, SlotSummary, Booking, ComputedBooking, TreatmentType, Member, PaymentRequest, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact, ShakePartyConfig, HomConfig } from './types';
+import { Coach, Slot, SlotSummary, Booking, ComputedBooking, TreatmentType, Member, PaymentRequest, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact, ShakePartyConfig, HomConfig, BookingAuditLog } from './types';
 import PublicClientBooking from './components/PublicClientBooking';
 import { PersonalReport } from './components/PersonalReport';
 import { AdminReport } from './components/AdminReport';
@@ -104,7 +107,20 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [maxFutureWeeks, setMaxFutureWeeks] = useState<number>(2);
   const [standardVisoDays, setStandardVisoDays] = useState<number[]>([0, 2, 4]);
-  const [adminMgmtTab, setAdminMgmtTab] = useState<'coaches' | 'members' | 'settings' | 'notifications'>('coaches');
+  const [adminMgmtTab, setAdminMgmtTab] = useState<'coaches' | 'members' | 'settings' | 'notifications' | 'logs'>('coaches');
+
+  // Admin Chronology & Audit Logs states
+  const [bookingLogs, setBookingLogs] = useState<BookingAuditLog[]>([]);
+  const [isLoadingBookingLogs, setIsLoadingBookingLogs] = useState<boolean>(false);
+  const [bookingLogsError, setBookingLogsError] = useState<string>('');
+  const [logActionFilter, setLogActionFilter] = useState<'all' | 'created' | 'created_public' | 'updated' | 'deleted'>('all');
+  const [logCoachFilter, setLogCoachFilter] = useState<string>('all');
+  const [logSearchQuery, setLogSearchQuery] = useState<string>('');
+  const [logSortOrder, setLogSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [chronologySlotModal, setChronologySlotModal] = useState<SlotSummary | null>(null);
+  const [chronologyModalTab, setChronologyModalTab] = useState<'order' | 'history'>('order');
+  const [slotAuditLogs, setSlotAuditLogs] = useState<BookingAuditLog[]>([]);
+  const [isLoadingSlotLogs, setIsLoadingSlotLogs] = useState<boolean>(false);
   const [newMemberName, setNewMemberName] = useState<string>('');
   const [newMemberCoachId, setNewMemberCoachId] = useState<string>('');
   const [newMemberQuota, setNewMemberQuota] = useState<string>('');
@@ -654,6 +670,111 @@ export default function App() {
     setSelectedMonday(getMondayOfWeek());
   };
 
+  // Admin chronology & audit log helpers
+  const formatBookingTimeShort = (ts?: number) => {
+    if (!ts) return '';
+    try {
+      return new Intl.DateTimeFormat('it-IT', {
+        timeZone: 'Europe/Rome',
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(new Date(ts));
+    } catch {
+      return new Date(ts).toLocaleString('it-IT');
+    }
+  };
+
+  const formatBookingTimeFull = (ts?: number) => {
+    if (!ts) return '-';
+    try {
+      return new Intl.DateTimeFormat('it-IT', {
+        timeZone: 'Europe/Rome',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(new Date(ts));
+    } catch {
+      return new Date(ts).toLocaleString('it-IT');
+    }
+  };
+
+  const formatAuditSlotLabel = (slotId: string) => {
+    if (!slotId) return 'Turno sconosciuto';
+    const parts = slotId.split('_');
+    const type = parts[0];
+    const dateStr = parts[1];
+    const timeStr = parts[2];
+    const dateLabel = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+      ? `${getItalianDayName(dateStr)} ${formatItalianDate(dateStr)}`
+      : dateStr || '';
+    if (type === 'viso') return `Tratt. Viso • ${dateLabel}${timeStr ? ` ore ${timeStr}` : ''}`;
+    if (type === 'corpo') return `Val. Corporea • ${dateLabel}${timeStr ? ` ore ${timeStr}` : ''}`;
+    if (type === 'shakeparty') return `Shake Party • ${dateLabel}`;
+    if (type === 'hom') return `HOM • ${dateLabel}`;
+    return slotId;
+  };
+
+  const fetchBookingLogs = async (slotId?: string) => {
+    if (!isAdminMode) return;
+    if (slotId) {
+      setIsLoadingSlotLogs(true);
+    } else {
+      setIsLoadingBookingLogs(true);
+      setBookingLogsError('');
+    }
+    try {
+      const params = new URLSearchParams();
+      params.set('limit', slotId ? '200' : '500');
+      if (slotId) params.set('slotId', slotId);
+
+      const response = await fetch(`/api/admin/booking-logs?${params.toString()}`, {
+        headers: {
+          'x-admin-password': adminPassword,
+          'x-coach-id': currentCoachId || ''
+        }
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Impossibile caricare il registro modifiche.');
+      }
+      const data: BookingAuditLog[] = await response.json();
+      if (slotId) {
+        setSlotAuditLogs(data);
+      } else {
+        setBookingLogs(data);
+      }
+    } catch (err: any) {
+      if (!slotId) {
+        setBookingLogsError(err.message || 'Errore durante il caricamento del registro.');
+      }
+    } finally {
+      if (slotId) {
+        setIsLoadingSlotLogs(false);
+      } else {
+        setIsLoadingBookingLogs(false);
+      }
+    }
+  };
+
+  const openSlotChronologyModal = (slot: SlotSummary) => {
+    setChronologySlotModal(slot);
+    setChronologyModalTab('order');
+    setSlotAuditLogs([]);
+    fetchBookingLogs(slot.slotId);
+  };
+
+  useEffect(() => {
+    if (isAdminMode && showCoachMgmt && adminMgmtTab === 'logs') {
+      fetchBookingLogs();
+    }
+  }, [isAdminMode, showCoachMgmt, adminMgmtTab]);
+
   // Add a new guest booking
   const handleAddBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -674,7 +795,9 @@ export default function App() {
           guestName: newGuestName.trim(),
           secondGuestName: bookingPartySize === 2 ? newSecondGuestName.trim() : '',
           partySize: bookingPartySize,
-          notes: newGuestNotes.trim()
+          notes: newGuestNotes.trim(),
+          actorCoachId: currentCoachId,
+          isAdminActor: isAdminMode
         })
       });
 
@@ -725,7 +848,9 @@ export default function App() {
           slotId: `corpo_${selectedCorpoDate}_${corpoTime}`,
           coachId: currentCoachId,
           guestName: corpoGuestName.trim(),
-          notes: corpoNotes.trim()
+          notes: corpoNotes.trim(),
+          actorCoachId: currentCoachId,
+          isAdminActor: isAdminMode
         })
       });
 
@@ -762,8 +887,14 @@ export default function App() {
     setErrorMessage('');
     try {
       const queryCoachId = (isAdminMode && ownerCoachId) ? ownerCoachId : currentCoachId;
-      const response = await fetch(`/api/bookings/${bookingId}?coachId=${queryCoachId}`, {
-        method: 'DELETE'
+      const params = new URLSearchParams({
+        coachId: queryCoachId,
+        actorCoachId: currentCoachId || '',
+        isAdminActor: isAdminMode ? 'true' : 'false'
+      });
+      const response = await fetch(`/api/bookings/${bookingId}?${params.toString()}`, {
+        method: 'DELETE',
+        headers: isAdminMode ? { 'x-admin-password': adminPassword } : undefined
       });
 
       if (!response.ok) {
@@ -877,7 +1008,9 @@ export default function App() {
           guestName: shakeGuestName.trim(),
           secondGuestName: shakePartySize === 2 ? shakeSecondGuestName.trim() : '',
           partySize: shakePartySize,
-          notes: shakeNotes.trim()
+          notes: shakeNotes.trim(),
+          actorCoachId: currentCoachId,
+          isAdminActor: isAdminMode
         })
       });
 
@@ -933,7 +1066,9 @@ export default function App() {
           guestName: homGuestName.trim(),
           secondGuestName: homPartySize === 2 ? homSecondGuestName.trim() : '',
           partySize: homPartySize,
-          notes: homNotes.trim()
+          notes: homNotes.trim(),
+          actorCoachId: currentCoachId,
+          isAdminActor: isAdminMode
         })
       });
 
@@ -981,10 +1116,15 @@ export default function App() {
       const requesterCoachId = (isAdminMode && ownerCoachId) ? ownerCoachId : currentCoachId;
       const response = await fetch(`/api/bookings/${bookingId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(isAdminMode ? { 'x-admin-password': adminPassword } : {})
+        },
         body: JSON.stringify({
           guestName: editingGuestName.trim(),
-          requesterCoachId
+          requesterCoachId,
+          actorCoachId: currentCoachId,
+          isAdminActor: isAdminMode
         })
       });
 
@@ -4673,7 +4813,7 @@ export default function App() {
             </div>
 
             {/* Sub-tabs Navigation */}
-            <div className="flex border-b border-slate-200 gap-2 pb-px text-xs font-bold">
+            <div className="flex flex-wrap border-b border-slate-200 gap-2 pb-px text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setAdminMgmtTab('coaches')}
@@ -4722,6 +4862,17 @@ export default function App() {
                 }`}
               >
                 🔔 Notifiche Coach
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminMgmtTab('logs')}
+                className={`pb-2 px-3 border-b-2 transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  adminMgmtTab === 'logs'
+                    ? 'border-emerald-600 text-emerald-700 font-extrabold'
+                    : 'border-transparent text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                📜 Cronologia &amp; Modifiche
               </button>
             </div>
 
@@ -5626,6 +5777,192 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {/* Tab Content: 5. CRONOLOGIA & MODIFICHE (ADMIN AUDIT LOG) */}
+            {adminMgmtTab === 'logs' && (() => {
+              const q = logSearchQuery.trim().toLowerCase();
+              const filteredLogs = bookingLogs
+                .filter(log => logActionFilter === 'all' || log.action === logActionFilter)
+                .filter(log => logCoachFilter === 'all' || log.coachId === logCoachFilter)
+                .filter(log => {
+                  if (!q) return true;
+                  const slotLabel = formatAuditSlotLabel(log.slotId).toLowerCase();
+                  return (
+                    log.guestName.toLowerCase().includes(q) ||
+                    log.coachName.toLowerCase().includes(q) ||
+                    log.actorName.toLowerCase().includes(q) ||
+                    (log.details || '').toLowerCase().includes(q) ||
+                    slotLabel.includes(q)
+                  );
+                })
+                .sort((a, b) => logSortOrder === 'desc' ? b.timestamp - a.timestamp : a.timestamp - b.timestamp);
+
+              const actionBadgeConfig = (action: BookingAuditLog['action']) => {
+                switch (action) {
+                  case 'created':
+                    return { label: 'Aggiunto', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+                  case 'created_public':
+                    return { label: 'Link Cliente', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+                  case 'updated':
+                    return { label: 'Modificato', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+                  case 'deleted':
+                    return { label: 'Eliminato', cls: 'bg-red-50 text-red-700 border-red-200' };
+                }
+              };
+
+              return (
+                <div className="space-y-4 animate-fade-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <History className="w-4 h-4 text-emerald-600" />
+                        Registro Cronologico Prenotazioni &amp; Modifiche
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Tracciamento automatico (al secondo) di inserimenti, modifiche e cancellazioni. Vengono conservati gli ultimi 500 eventi.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setLogSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+                        {logSortOrder === 'desc' ? 'Più recenti prima' : 'Più vecchi prima'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fetchBookingLogs()}
+                        disabled={isLoadingBookingLogs}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        <RotateCcw className={`w-3.5 h-3.5 ${isLoadingBookingLogs ? 'animate-spin' : ''}`} />
+                        Aggiorna
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Filters Bar */}
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: 'Tutti' },
+                          { id: 'created', label: 'Aggiunti' },
+                          { id: 'created_public', label: 'Link Cliente' },
+                          { id: 'updated', label: 'Modificati' },
+                          { id: 'deleted', label: 'Eliminati' },
+                        ] as const
+                      ).map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setLogActionFilter(item.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                            logActionFilter === item.id
+                              ? 'bg-slate-800 text-white border-slate-800'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={logSearchQuery}
+                          onChange={(e) => setLogSearchQuery(e.target.value)}
+                          placeholder="Cerca ospite, turno, coach o dettaglio..."
+                          className="w-full text-xs bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500"
+                        />
+                      </div>
+                      <select
+                        value={logCoachFilter}
+                        onChange={(e) => setLogCoachFilter(e.target.value)}
+                        className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500"
+                      >
+                        <option value="all">Tutti i Coach ({coaches.length})</option>
+                        {coaches.map(c => (
+                          <option key={c.id} value={c.id}>Coach {c.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {bookingLogsError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+                      {bookingLogsError}
+                    </div>
+                  )}
+
+                  {isLoadingBookingLogs ? (
+                    <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                      Caricamento registro modifiche...
+                    </div>
+                  ) : filteredLogs.length === 0 ? (
+                    <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-1">
+                      <p className="text-xs font-bold text-slate-600">Nessun evento trovato</p>
+                      <p className="text-[11px] text-slate-400">
+                        Le nuove prenotazioni, modifiche ed eliminazioni appariranno automaticamente qui in ordine cronologico.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
+                      <div className="text-[11px] font-bold text-slate-400">
+                        Visualizzati {filteredLogs.length} di {bookingLogs.length} eventi registrati
+                      </div>
+                      {filteredLogs.map(log => {
+                        const badge = actionBadgeConfig(log.action);
+                        const ownerCoach = coaches.find(c => c.id === log.coachId);
+                        const coachStyles = getCoachColorClasses(ownerCoach?.color || 'indigo');
+                        return (
+                          <div
+                            key={log.id}
+                            className="p-3 rounded-xl border border-slate-200/80 bg-white hover:border-slate-300 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                                <span className="text-xs font-extrabold text-slate-900">
+                                  {log.guestName}
+                                </span>
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
+                                  Coach {log.coachName}
+                                </span>
+                                <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                                  {formatAuditSlotLabel(log.slotId)}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                <span>
+                                  <strong className="text-slate-500 font-semibold">Eseguito da:</strong> {log.actorName}
+                                </span>
+                                {log.details && (
+                                  <span className="text-slate-500">• {log.details}</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-left sm:text-right shrink-0">
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                {formatBookingTimeFull(log.timestamp)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </section>
         )}
 
@@ -6296,6 +6633,15 @@ export default function App() {
                                       <>
                                         <button
                                           type="button"
+                                          onClick={() => openSlotChronologyModal(slot)}
+                                          className="p-1 rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer flex items-center gap-1 px-1.5 text-[10px] font-bold border border-indigo-200/70"
+                                          title="Ordine cronologico di inserimento e storico modifiche di questo turno (Solo Admin)"
+                                        >
+                                          <ListOrdered className="w-3 h-3" />
+                                          <span className="hidden sm:inline">Ordine</span>
+                                        </button>
+                                        <button
+                                          type="button"
                                           onClick={() => handleToggleSlotType(slot.slotId, slot.slotType || (slot.isCustom ? 'extra' : 'fisso'))}
                                           className="text-[10px] font-bold text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
                                           title="Cambia tipologia turno tra Fisso ed Extra"
@@ -6494,6 +6840,15 @@ export default function App() {
                                                       <span className="text-slate-400">
                                                         Ospite #{booking.coachIndex + 1}
                                                       </span>
+                                                      {isAdminMode && booking.timestamp && (
+                                                        <span
+                                                          className="inline-flex items-center gap-0.5 font-mono text-[9px] text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/80"
+                                                          title={`Inserito il ${formatBookingTimeFull(booking.timestamp)}`}
+                                                        >
+                                                          <Clock className="w-2.5 h-2.5 text-slate-400" />
+                                                          {formatBookingTimeShort(booking.timestamp)}
+                                                        </span>
+                                                      )}
                                                     </div>
                                                   </div>
                                                 </div>
@@ -6566,12 +6921,12 @@ export default function App() {
                                                     className="text-xs font-bold text-slate-800 px-1.5 py-0.5 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500 w-full bg-white"
                                                     autoFocus
                                                     onKeyDown={(e) => {
-                                                      if (e.key === 'Enter') handleSaveBookingName(booking.id);
+                                                      if (e.key === 'Enter') handleSaveBookingName(booking.id, booking.coachId);
                                                       if (e.key === 'Escape') { setEditingBookingId(null); setEditingGuestName(''); }
                                                     }}
                                                   />
                                                   <button
-                                                    onClick={() => handleSaveBookingName(booking.id)}
+                                                    onClick={() => handleSaveBookingName(booking.id, booking.coachId)}
                                                     className="text-emerald-600 hover:text-emerald-700 p-1 rounded hover:bg-slate-100 shrink-0"
                                                     title="Salva"
                                                   >
@@ -6617,13 +6972,22 @@ export default function App() {
                                                 </div>
                                               )}
 
-                                              <div className="flex items-center gap-1.5 mt-0.5 text-[9px] text-slate-500">
+                                              <div className="flex items-center gap-1.5 mt-0.5 text-[9px] text-slate-500 flex-wrap">
                                                 <span className={`px-1 rounded-xs font-semibold border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
                                                   Coach {guestCoach?.name || 'Sconosciuto'}
                                                 </span>
                                                 <span className="text-slate-400">
                                                   Ospite #{booking.coachIndex + 1}
                                                 </span>
+                                                {isAdminMode && booking.timestamp && (
+                                                  <span
+                                                    className="inline-flex items-center gap-0.5 font-mono text-[9px] text-amber-800/80 bg-amber-100/70 px-1.5 py-0.2 rounded border border-amber-200/80"
+                                                    title={`Inserito il ${formatBookingTimeFull(booking.timestamp)}`}
+                                                  >
+                                                    <Clock className="w-2.5 h-2.5 text-amber-600" />
+                                                    {formatBookingTimeShort(booking.timestamp)}
+                                                  </span>
+                                                )}
                                               </div>
                                             </div>
 
@@ -7001,12 +7365,12 @@ export default function App() {
                                         className="text-xs font-bold text-slate-800 px-1.5 py-0.5 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500 w-full max-w-[150px] bg-white"
                                         autoFocus
                                         onKeyDown={(e) => {
-                                          if (e.key === 'Enter') handleSaveBookingName(b.id);
+                                          if (e.key === 'Enter') handleSaveBookingName(b.id, b.coachId);
                                           if (e.key === 'Escape') { setEditingBookingId(null); setEditingGuestName(''); }
                                         }}
                                       />
                                       <button
-                                        onClick={() => handleSaveBookingName(b.id)}
+                                        onClick={() => handleSaveBookingName(b.id, b.coachId)}
                                         className="text-emerald-600 hover:text-emerald-700 p-1 rounded hover:bg-slate-200/50 shrink-0"
                                         title="Salva"
                                       >
@@ -7023,7 +7387,7 @@ export default function App() {
                                   ) : (
                                     <div className="flex items-center gap-1.5">
                                       <h4 className="text-sm font-bold text-slate-900">{b.guestName}</h4>
-                                      {b.coachId === currentCoachId && (
+                                      {(b.coachId === currentCoachId || isAdminMode) && (
                                         <button
                                           onClick={() => {
                                             setEditingBookingId(b.id);
@@ -7040,6 +7404,15 @@ export default function App() {
                                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[9px] border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
                                     Coach {bCoach?.name || 'Sconosciuto'}
                                   </span>
+                                  {isAdminMode && b.timestamp && (
+                                    <span
+                                      className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200"
+                                      title={`Inserito il ${formatBookingTimeFull(b.timestamp)}`}
+                                    >
+                                      <Clock className="w-2.5 h-2.5 text-slate-400" />
+                                      {formatBookingTimeShort(b.timestamp)}
+                                    </span>
+                                  )}
                                 </div>
 
                                 {b.notes && (
@@ -7049,9 +7422,9 @@ export default function App() {
                                 )}
                               </div>
 
-                              {b.coachId === currentCoachId && editingBookingId !== b.id && (
+                              {(b.coachId === currentCoachId || isAdminMode) && editingBookingId !== b.id && (
                                 <button
-                                  onClick={() => handleDeleteBooking(b.id, b.guestName)}
+                                  onClick={() => handleDeleteBooking(b.id, b.guestName, b.coachId)}
                                   className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded-xl transition-all cursor-pointer self-end sm:self-center"
                                   title="Annulla Valutazione"
                                 >
@@ -7485,10 +7858,19 @@ export default function App() {
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
                                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
                                     Coach {bCoach?.name || 'Sconosciuto'}
                                   </span>
+                                  {isAdminMode && b.timestamp && (
+                                    <span
+                                      className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200"
+                                      title={`Inserito il ${formatBookingTimeFull(b.timestamp)}`}
+                                    >
+                                      <Clock className="w-2.5 h-2.5 text-slate-400" />
+                                      {formatBookingTimeShort(b.timestamp)}
+                                    </span>
+                                  )}
                                 </div>
 
                                 {b.notes && (
@@ -7895,10 +8277,19 @@ export default function App() {
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
                                   Coach {bCoach?.name || 'Sconosciuto'}
                                 </span>
+                                {isAdminMode && b.timestamp && (
+                                  <span
+                                    className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200"
+                                    title={`Inserito il ${formatBookingTimeFull(b.timestamp)}`}
+                                  >
+                                    <Clock className="w-2.5 h-2.5 text-slate-400" />
+                                    {formatBookingTimeShort(b.timestamp)}
+                                  </span>
+                                )}
                               </div>
 
                               {b.notes && (
@@ -13078,6 +13469,229 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Modal: Admin Slot Chronology & Audit History */}
+      {isAdminMode && chronologySlotModal && (() => {
+        const liveSlot = summaries.find(s => s.slotId === chronologySlotModal.slotId) || chronologySlotModal;
+        const chronologicalBookings = [...liveSlot.bookings].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+        const actionBadge = (action: BookingAuditLog['action']) => {
+          switch (action) {
+            case 'created':
+              return { label: 'Aggiunto', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+            case 'created_public':
+              return { label: 'Link Cliente', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+            case 'updated':
+              return { label: 'Modificato', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+            case 'deleted':
+              return { label: 'Eliminato', cls: 'bg-red-50 text-red-700 border-red-200' };
+          }
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+              {/* Header */}
+              <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/70">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-indigo-100 text-indigo-700">
+                      <ListOrdered className="w-4 h-4" />
+                    </span>
+                    <h3 className="font-display font-bold text-slate-900 text-base">
+                      Ordine Cronologico &amp; Storico Turno
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {getItalianDayName(liveSlot.date)} {formatItalianDateWithYear(liveSlot.date)} • ore <strong>{liveSlot.time}</strong> ({liveSlot.confirmedCount}/12 confermati{liveSlot.reserveCount > 0 ? `, +${liveSlot.reserveCount} riserve` : ''})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChronologySlotModal(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                  title="Chiudi"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Sub-tabs */}
+              <div className="px-5 pt-3 border-b border-slate-200 flex items-center gap-2 bg-white">
+                <button
+                  type="button"
+                  onClick={() => setChronologyModalTab('order')}
+                  className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    chronologyModalTab === 'order'
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <ListOrdered className="w-3.5 h-3.5" />
+                  Ordine di Inserimento ({chronologicalBookings.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChronologyModalTab('history');
+                    fetchBookingLogs(liveSlot.slotId);
+                  }}
+                  className={`pb-2.5 px-3 text-xs font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    chronologyModalTab === 'history'
+                      ? 'border-indigo-600 text-indigo-700'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Storico Modifiche ({slotAuditLogs.length})
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-5 overflow-y-auto flex-1 space-y-3">
+                {chronologyModalTab === 'order' ? (
+                  <>
+                    <div className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100 text-[11px] text-indigo-900">
+                      Elenco ordinato <strong>esclusivamente per data e ora di inserimento</strong> (dal primo all&apos;ultimo). Ricorda che nella coda intelligente i primi 4 ospiti di ogni coach hanno priorità rispetto al 5°+ ospite di altri coach.
+                    </div>
+
+                    {chronologicalBookings.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-400 italic">
+                        Nessun ospite attualmente presente in questo turno.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {chronologicalBookings.map((booking, idx) => {
+                          const guestCoach = coaches.find(c => c.id === booking.coachId);
+                          const coachStyles = getCoachColorClasses(guestCoach?.color || 'indigo');
+                          const isConfirmed = booking.status === 'confermato';
+                          const isQuotaPrioritaria = booking.coachIndex < 4;
+
+                          return (
+                            <div
+                              key={booking.id}
+                              className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                isConfirmed
+                                  ? 'bg-white border-slate-200'
+                                  : 'bg-amber-50/40 border-amber-200/80'
+                              }`}
+                            >
+                              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                                <span className="font-mono font-extrabold text-xs bg-slate-800 text-white rounded-lg px-2 py-1 min-w-[34px] text-center shrink-0">
+                                  {idx + 1}°
+                                </span>
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-extrabold text-slate-900">
+                                      {booking.guestName}
+                                    </span>
+                                    {booking.pairGuestName && (
+                                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                        Insieme a {booking.pairGuestName}
+                                      </span>
+                                    )}
+                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                      isConfirmed
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-amber-100 text-amber-800 border-amber-300'
+                                    }`}>
+                                      {isConfirmed ? 'Confermato' : 'Riserva'}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                                    <span className={`px-1.5 py-0.5 rounded font-semibold border ${coachStyles.bg} ${coachStyles.text} ${coachStyles.border}`}>
+                                      Coach {guestCoach?.name || 'Sconosciuto'}
+                                    </span>
+                                    <span className="text-slate-500 font-semibold">
+                                      Ospite #{booking.coachIndex + 1}
+                                    </span>
+                                    <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                      isQuotaPrioritaria
+                                        ? 'bg-slate-100 text-slate-600'
+                                        : 'bg-purple-50 text-purple-700 border border-purple-200'
+                                    }`}>
+                                      {isQuotaPrioritaria ? 'Quota prioritaria (1-4)' : 'Oltre quota (5°+)'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="sm:text-right shrink-0 pl-11 sm:pl-0">
+                                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg">
+                                  <Clock className="w-3 h-3 text-slate-400" />
+                                  {formatBookingTimeFull(booking.timestamp)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {isLoadingSlotLogs ? (
+                      <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                        Caricamento storico modifiche del turno...
+                      </div>
+                    ) : slotAuditLogs.length === 0 ? (
+                      <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-1">
+                        <p className="text-xs font-bold text-slate-600">Nessuna modifica registrata per questo turno</p>
+                        <p className="text-[11px] text-slate-400">
+                          Le operazioni effettuate da ora in poi (inserimenti, modifiche nome, cancellazioni) saranno visibili qui.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {slotAuditLogs.map(log => {
+                          const badge = actionBadge(log.action);
+                          return (
+                            <div
+                              key={log.id}
+                              className="p-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${badge.cls}`}>
+                                    {badge.label}
+                                  </span>
+                                  <span className="text-xs font-extrabold text-slate-900">{log.guestName}</span>
+                                  <span className="text-[10px] font-semibold text-slate-500">
+                                    (Coach {log.coachName})
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-600">
+                                  <span className="font-semibold text-slate-500">Da:</span> {log.actorName}
+                                  {log.details && <span className="text-slate-500"> • {log.details}</span>}
+                                </div>
+                              </div>
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 px-2 py-1 rounded-lg shrink-0 self-start sm:self-center">
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                {formatBookingTimeFull(log.timestamp)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setChronologySlotModal(null)}
+                  className="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors cursor-pointer"
+                >
+                  Chiudi
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );
