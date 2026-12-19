@@ -46,7 +46,8 @@ import {
   Search,
   History,
   ListOrdered,
-  ArrowUpDown
+  ArrowUpDown,
+  ChevronDown
 } from 'lucide-react';
 import { Coach, Slot, SlotSummary, Booking, ComputedBooking, TreatmentType, Member, PaymentRequest, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact, ShakePartyConfig, HomConfig, BookingAuditLog } from './types';
 import PublicClientBooking from './components/PublicClientBooking';
@@ -257,6 +258,7 @@ export default function App() {
   const [adminPassword, setAdminPassword] = useState<string>('admin123');
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(false);
   const [adminPasswordInput, setAdminPasswordInput] = useState<string>('');
+  const [isAdminCoachPickerOpen, setIsAdminCoachPickerOpen] = useState<boolean>(false);
   const [showPinVerifyModal, setShowPinVerifyModal] = useState<boolean>(false);
   const [pendingCoachId, setPendingCoachId] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState<string>('');
@@ -3763,17 +3765,17 @@ export default function App() {
 
           {/* Quick Stats Panel for the Week */}
           {(isLoggedIn || isAdminMode) && (
-            <div className="flex items-center gap-4 text-xs bg-slate-50 p-2 rounded-xl border border-slate-200/80">
-              <div className="px-3 border-r border-slate-200 text-center">
-                <span className="block font-bold text-slate-800 text-sm">{totalBookingsCount}</span>
+            <div className="w-full md:w-auto flex items-center justify-around md:justify-start gap-2 sm:gap-4 text-xs bg-slate-50 py-1.5 px-2 rounded-xl border border-slate-200/80">
+              <div className="px-2.5 sm:px-3 border-r border-slate-200 text-center flex-1 md:flex-none">
+                <span className="block font-bold text-slate-800 text-sm leading-tight">{totalBookingsCount}</span>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Ospiti Totali</span>
               </div>
-              <div className="px-3 border-r border-slate-200 text-center">
-                <span className="block font-bold text-emerald-600 text-sm">{totalConfirmedCount}</span>
+              <div className="px-2.5 sm:px-3 border-r border-slate-200 text-center flex-1 md:flex-none">
+                <span className="block font-bold text-emerald-600 text-sm leading-tight">{totalConfirmedCount}</span>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Confermati</span>
               </div>
-              <div className="px-3 text-center">
-                <span className="block font-bold text-amber-500 text-sm">{totalReserveCount}</span>
+              <div className="px-2.5 sm:px-3 text-center flex-1 md:flex-none">
+                <span className="block font-bold text-amber-500 text-sm leading-tight">{totalReserveCount}</span>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">In Riserva</span>
               </div>
             </div>
@@ -3781,44 +3783,96 @@ export default function App() {
 
           {/* Core Profile switcher / Active Coach Selector */}
           {(isLoggedIn || isAdminMode) && (
-            <div className="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+            <div className="w-full md:w-auto flex flex-wrap items-center justify-between md:justify-start gap-1.5 sm:gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
               {isAdminMode ? (
-                <>
-                  <span className="text-xs font-semibold text-slate-500 px-2">Stai operando come:</span>
-                  {coaches.map(c => {
-                    const styles = getCoachColorClasses(c.color);
-                    const isActive = c.id === currentCoachId;
-                    const hasPin = !!c.pin;
-                    return (
+                (() => {
+                  const activeCoach = coaches.find(c => c.id === currentCoachId);
+                  const activeStyles = getCoachColorClasses(activeCoach?.color || 'emerald');
+                  return (
+                    <div className="relative">
                       <button
-                        id={`coach-selector-${c.id}`}
-                        key={c.id}
-                        onClick={() => handleCoachSelect(c)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 flex items-center gap-1.5 ${
-                          isActive 
-                            ? `${styles.solid} text-white shadow-xs` 
-                            : `bg-white hover:bg-slate-50 text-slate-700 border border-slate-200`
-                        }`}
-                        title={hasPin ? "Richiede un PIN di sicurezza" : "Accesso libero"}
+                        type="button"
+                        id="btn-admin-coach-picker"
+                        onClick={() => setIsAdminCoachPickerOpen(prev => !prev)}
+                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${activeStyles.solid} text-white`}
+                        title="Cambia il coach con cui stai operando"
                       >
-                        <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : styles.solid}`} />
-                        {c.name}
-                        {hasPin && (
-                          <Lock className={`w-2.5 h-2.5 opacity-60 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                        )}
+                        <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+                        <span className="max-w-[140px] sm:max-w-[180px] truncate">
+                          {activeCoach ? activeCoach.name : 'Seleziona Coach'}
+                        </span>
+                        <ChevronDown className={`w-3.5 h-3.5 opacity-90 shrink-0 transition-transform ${isAdminCoachPickerOpen ? 'rotate-180' : ''}`} />
                       </button>
-                    );
-                  })}
-                </>
+
+                      {isAdminCoachPickerOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none z-[100]"
+                            onClick={() => setIsAdminCoachPickerOpen(false)}
+                          />
+                          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xs md:absolute md:top-auto md:left-0 md:translate-x-0 md:translate-y-0 md:mt-2 md:w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-2.5 z-[110] text-slate-800 max-h-[75vh] overflow-y-auto">
+                            <div className="flex items-center justify-between px-3.5 pb-2 mb-1 border-b border-slate-100">
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                                Stai operando come ({coaches.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setIsAdminCoachPickerOpen(false)}
+                                className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="px-2 space-y-1">
+                              {coaches.map(c => {
+                                const styles = getCoachColorClasses(c.color);
+                                const isActive = c.id === currentCoachId;
+                                const hasPin = !!c.pin;
+                                return (
+                                  <button
+                                    id={`coach-selector-${c.id}`}
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => {
+                                      handleCoachSelect(c);
+                                      setIsAdminCoachPickerOpen(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                                      isActive
+                                        ? `${styles.solid} text-white shadow-xs`
+                                        : 'bg-white hover:bg-slate-50 text-slate-700'
+                                    }`}
+                                    title={hasPin ? 'Richiede un PIN di sicurezza' : 'Accesso libero'}
+                                  >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : styles.solid}`} />
+                                      <span className="truncate">{c.name}</span>
+                                    </span>
+                                    <span className="flex items-center gap-1 shrink-0">
+                                      {hasPin && (
+                                        <Lock className={`w-3 h-3 opacity-70 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                                      )}
+                                      {isActive && <Check className="w-3.5 h-3.5 text-white" />}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()
               ) : (
                 (() => {
                   const activeCoach = coaches.find(c => c.id === currentCoachId);
                   if (!activeCoach) return null;
                   const styles = getCoachColorClasses(activeCoach.color);
                   return (
-                    <div className="flex items-center gap-2.5 px-2">
-                      <span className="text-xs font-semibold text-slate-500">Operatore Attivo:</span>
-                      <div className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-xs ${styles.solid} flex items-center gap-1.5`}>
+                    <div className="flex items-center gap-2 px-1">
+                      <span className="hidden sm:inline text-xs font-semibold text-slate-500">Operatore Attivo:</span>
+                      <div className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-xs ${styles.solid} flex items-center gap-1.5`}>
                         <span className="w-2 h-2 rounded-full bg-white" />
                         {activeCoach.name}
                       </div>
@@ -3836,7 +3890,8 @@ export default function App() {
                         title="Scollegati ed esci dal tuo profilo"
                       >
                         <Unlock className="w-3.5 h-3.5" />
-                        Cambia Utente
+                        <span className="hidden sm:inline">Cambia Utente</span>
+                        <span className="sm:hidden">Esci</span>
                       </button>
                     </div>
                   );
@@ -3847,10 +3902,10 @@ export default function App() {
                 <button
                   id="btn-manage-coaches"
                   onClick={() => setShowCoachMgmt(!showCoachMgmt)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 font-semibold text-xs ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 font-semibold text-xs ${
                     showCoachMgmt 
                       ? 'bg-emerald-600 text-white shadow-xs' 
-                      : 'hover:bg-slate-200 text-slate-700 bg-slate-100 border border-slate-250/60'
+                      : 'hover:bg-slate-200 text-slate-700 bg-white border border-slate-200'
                   }`}
                   title="Gestione Coach & Utenze (Riservato Admin)"
                 >
@@ -4089,7 +4144,7 @@ export default function App() {
                   <button
                     id="btn-admin-dropdown-toggle"
                     onClick={() => setShowAdminDropdown(!showAdminDropdown)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 flex items-center gap-1 cursor-pointer bg-slate-850 hover:bg-slate-750 text-slate-100 border border-slate-700 shadow-sm`}
+                    className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 flex items-center gap-1 cursor-pointer bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shadow-sm"
                   >
                     <Settings className="w-3.5 h-3.5" />
                     Strumenti ▾
