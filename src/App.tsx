@@ -3721,7 +3721,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       
       {/* 1. Header Banner */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 sm:py-4 px-4 sm:px-6 shadow-xs sticky top-0 z-30 safe-area-top">
+      <header className="bg-white border-b border-slate-200 py-3 sm:py-4 px-4 sm:px-6 shadow-xs sticky top-0 z-40 safe-area-top">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
           
           {/* Logo & Brand */}
@@ -3793,7 +3793,11 @@ export default function App() {
                       <button
                         type="button"
                         id="btn-admin-coach-picker"
-                        onClick={() => setIsAdminCoachPickerOpen(prev => !prev)}
+                        onClick={() => {
+                          setIsUtilityDropdownOpen(false);
+                          setShowAdminDropdown(false);
+                          setIsAdminCoachPickerOpen(prev => !prev);
+                        }}
                         className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${activeStyles.solid} text-white`}
                         title="Cambia il coach con cui stai operando"
                       >
@@ -3807,56 +3811,59 @@ export default function App() {
                       {isAdminCoachPickerOpen && (
                         <>
                           <div
-                            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none z-[100]"
+                            className="fixed inset-0 bg-slate-900/45 md:bg-transparent z-[100]"
                             onClick={() => setIsAdminCoachPickerOpen(false)}
                           />
-                          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xs md:absolute md:top-auto md:left-0 md:translate-x-0 md:translate-y-0 md:mt-2 md:w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-2.5 z-[110] text-slate-800 max-h-[75vh] overflow-y-auto">
-                            <div className="flex items-center justify-between px-3.5 pb-2 mb-1 border-b border-slate-100">
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                                Stai operando come ({coaches.length})
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setIsAdminCoachPickerOpen(false)}
-                                className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                            <div className="px-2 space-y-1">
-                              {coaches.map(c => {
-                                const styles = getCoachColorClasses(c.color);
-                                const isActive = c.id === currentCoachId;
-                                const hasPin = !!c.pin;
-                                return (
-                                  <button
-                                    id={`coach-selector-${c.id}`}
-                                    key={c.id}
-                                    type="button"
-                                    onClick={() => {
-                                      handleCoachSelect(c);
-                                      setIsAdminCoachPickerOpen(false);
-                                    }}
-                                    className={`w-full px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                                      isActive
-                                        ? `${styles.solid} text-white shadow-xs`
-                                        : 'bg-white hover:bg-slate-50 text-slate-700'
-                                    }`}
-                                    title={hasPin ? 'Richiede un PIN di sicurezza' : 'Accesso libero'}
-                                  >
-                                    <span className="flex items-center gap-2 min-w-0">
-                                      <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : styles.solid}`} />
-                                      <span className="truncate">{c.name}</span>
-                                    </span>
-                                    <span className="flex items-center gap-1 shrink-0">
-                                      {hasPin && (
-                                        <Lock className={`w-3 h-3 opacity-70 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                                      )}
-                                      {isActive && <Check className="w-3.5 h-3.5 text-white" />}
-                                    </span>
-                                  </button>
-                                );
-                              })}
+                          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none md:static md:inset-auto md:block md:p-0">
+                            <div className="pointer-events-auto w-full max-w-xs md:absolute md:top-auto md:left-0 md:mt-2 md:w-64 bg-white rounded-2xl shadow-2xl md:shadow-xl border border-slate-200 z-[110] text-slate-800 max-h-[80dvh] md:max-h-[75vh] flex flex-col overflow-hidden">
+                              <div className="shrink-0 flex items-center justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white">
+                                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                  Stai operando come ({coaches.length})
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setIsAdminCoachPickerOpen(false)}
+                                  className="text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg cursor-pointer transition-colors"
+                                  aria-label="Chiudi elenco coach"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                                {coaches.map(c => {
+                                  const styles = getCoachColorClasses(c.color);
+                                  const isActive = c.id === currentCoachId;
+                                  const hasPin = !!c.pin;
+                                  return (
+                                    <button
+                                      id={`coach-selector-${c.id}`}
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() => {
+                                        handleCoachSelect(c);
+                                        setIsAdminCoachPickerOpen(false);
+                                      }}
+                                      className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                                        isActive
+                                          ? `${styles.solid} text-white shadow-xs`
+                                          : 'bg-white hover:bg-slate-50 text-slate-700'
+                                      }`}
+                                      title={hasPin ? 'Richiede un PIN di sicurezza' : 'Accesso libero'}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : styles.solid}`} />
+                                        <span className="truncate">{c.name}</span>
+                                      </span>
+                                      <span className="flex items-center gap-1 shrink-0">
+                                        {hasPin && (
+                                          <Lock className={`w-3 h-3 opacity-70 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                                        )}
+                                        {isActive && <Check className="w-3.5 h-3.5 text-white" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
                         </>
@@ -3948,13 +3955,19 @@ export default function App() {
                 <div className="relative">
                   <button
                     id="btn-utilities-toggle"
-                    onClick={() => setIsUtilityDropdownOpen(!isUtilityDropdownOpen)}
+                    type="button"
+                    onClick={() => {
+                      setIsAdminCoachPickerOpen(false);
+                      setShowAdminDropdown(false);
+                      setIsUtilityDropdownOpen(prev => !prev);
+                    }}
                     className={`p-2 rounded-xl transition-all relative cursor-pointer border ${
                       isUtilityDropdownOpen 
                         ? 'bg-slate-200 text-slate-800 border-slate-300' 
                         : 'bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 border-slate-200 shadow-2xs'
                     }`}
                     title="Utility (Locandine, Start Up, Listino)"
+                    aria-label="Apri menu utility"
                   >
                     <Menu className="w-4 h-4" />
                   </button>
@@ -3962,161 +3975,187 @@ export default function App() {
                     <>
                       {/* Mobile & desktop backdrop to close dropdown on tap outside */}
                       <div 
-                        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none z-[100]" 
+                        className="fixed inset-0 bg-slate-900/45 md:bg-transparent z-[100]" 
                         onClick={() => setIsUtilityDropdownOpen(false)} 
                       />
-                      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-sm md:absolute md:top-auto md:left-auto md:translate-x-0 md:translate-y-0 md:right-0 md:mt-2 md:w-60 bg-white rounded-2xl shadow-xl border border-slate-200 py-3 z-[110] text-slate-800 animate-scale-up max-h-[85vh] md:max-h-[70vh] overflow-y-auto">
-                        <div className="flex items-center justify-between px-3.5 py-1.5 border-b border-slate-100">
-                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                            📁 Utility e Risorse
-                          </span>
-                          <button
-                            onClick={() => setIsUtilityDropdownOpen(false)}
-                            className="md:hidden text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                        <button
-                          onClick={() => {
-                            setSelectedUtilityCategory('locandine');
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">🖼️</span> Locandine
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedUtilityCategory('startup');
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">🚀</span> Start Up
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedUtilityCategory('listino');
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">💰</span> Listino prezzi aggiornato
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedUtilityCategory('regolamento');
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">📄</span> Regolamento del Club
-                        </button>
-                        <button
-                          onClick={() => {
-                            setIsUtilityPaymentModalOpen(true);
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">💳</span> Paga Quota
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (!currentCoachId) {
-                              alert('Seleziona un profilo operatore prima di accedere al Database Contatti.');
-                            } else {
-                              setIsContactsDbFullscreen(true);
-                              setMobileContactsTab('list');
-                              setIsContactsDbOpen(true);
-                            }
-                            setIsUtilityDropdownOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors"
-                        >
-                          <span className="text-sm">🗂️</span> Database Contatti
-                        </button>
-                        <div className="border-t border-slate-100 mt-1 pt-1">
-                          <PWAInstallButton
-                            variant="menu"
-                            onActionComplete={() => setIsUtilityDropdownOpen(false)}
-                          />
-                        </div>
-                        {currentCoachId && (
-                          <button
-                            onClick={() => {
-                              setIsRemindersDrawerOpen(true);
-                              setIsUtilityDropdownOpen(false);
-                            }}
-                            className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center justify-between font-bold text-slate-700 transition-colors"
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <span className="text-sm">🔔</span> Promemoria Personali
+                      <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none md:static md:inset-auto md:block md:p-0">
+                        <div className="pointer-events-auto w-full max-w-sm md:absolute md:top-auto md:left-auto md:right-0 md:mt-2 md:w-64 bg-white rounded-2xl shadow-2xl md:shadow-xl border border-slate-200 z-[110] text-slate-800 max-h-[82dvh] md:max-h-[75vh] flex flex-col overflow-hidden">
+                          <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-white">
+                            <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
+                              📁 Utility e Risorse
                             </span>
-                            {urgentReminders.length > 0 ? (
-                              <span className="bg-rose-100 text-rose-700 text-[10px] font-black px-1.5 py-0.5 rounded-full">
-                                {urgentReminders.length} oggi
-                              </span>
-                            ) : coachRemindersList.filter(r => !r.isCompleted).length > 0 ? (
-                              <span className="bg-amber-100 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                                {coachRemindersList.filter(r => !r.isCompleted).length}
-                              </span>
-                            ) : null}
-                          </button>
-                        )}
-                        {currentCoachId && (
-                          <>
-                            <div className="border-t border-slate-100 my-1.5 pt-1.5" />
-                            <div className="px-3.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              🔗 Prenotazioni Clienti
+                            <button
+                              type="button"
+                              onClick={() => setIsUtilityDropdownOpen(false)}
+                              className="text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg cursor-pointer transition-colors"
+                              aria-label="Chiudi menu"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className="flex-1 overflow-y-auto py-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUtilityCategory('locandine');
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">🖼️</span> Locandine
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUtilityCategory('startup');
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">🚀</span> Start Up
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUtilityCategory('listino');
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">💰</span> Listino prezzi aggiornato
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUtilityCategory('regolamento');
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">📄</span> Regolamento del Club
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsUtilityPaymentModalOpen(true);
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">💳</span> Paga Quota
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!currentCoachId) {
+                                  setErrorMessage('Seleziona un profilo operatore prima di accedere al Database Contatti.');
+                                  setTimeout(() => setErrorMessage(''), 4000);
+                                } else {
+                                  setIsContactsDbFullscreen(true);
+                                  setMobileContactsTab('list');
+                                  setIsContactsDbOpen(true);
+                                }
+                                setIsUtilityDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 font-bold text-slate-700 transition-colors cursor-pointer"
+                            >
+                              <span className="text-sm">🗂️</span> Database Contatti
+                            </button>
+                            <div className="border-t border-slate-100 mt-1 pt-1">
+                              <PWAInstallButton
+                                variant="menu"
+                                onActionComplete={() => setIsUtilityDropdownOpen(false)}
+                              />
                             </div>
-                            <div className="px-3.5 py-1.5 space-y-1.5">
+                            {currentCoachId && (
                               <button
+                                type="button"
                                 onClick={() => {
-                                  const link = `${window.location.origin}?bookingCoachId=${currentCoachId}`;
-                                  navigator.clipboard.writeText(link)
-                                    .then(() => {
-                                      setSuccessMessage('Link copiato negli appunti!');
-                                      setTimeout(() => setSuccessMessage(''), 3000);
-                                    })
-                                    .catch(() => {
-                                      alert(`Copia il link manualmente: ${link}`);
-                                    });
+                                  setIsRemindersDrawerOpen(true);
                                   setIsUtilityDropdownOpen(false);
                                 }}
-                                className="w-full text-center px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-[11px] font-bold transition-all cursor-pointer block"
+                                className="w-full text-left px-4 py-2.5 md:py-2 text-xs hover:bg-slate-50 flex items-center justify-between font-bold text-slate-700 transition-colors cursor-pointer"
                               >
-                                📋 Copia Link Cliente
+                                <span className="flex items-center gap-2.5">
+                                  <span className="text-sm">🔔</span> Promemoria Personali
+                                </span>
+                                {urgentReminders.length > 0 ? (
+                                  <span className="bg-rose-100 text-rose-700 text-[10px] font-black px-1.5 py-0.5 rounded-full">
+                                    {urgentReminders.length} oggi
+                                  </span>
+                                ) : coachRemindersList.filter(r => !r.isCompleted).length > 0 ? (
+                                  <span className="bg-amber-100 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                                    {coachRemindersList.filter(r => !r.isCompleted).length}
+                                  </span>
+                                ) : null}
                               </button>
-                            </div>
-                          </>
-                        )}
-                        <div className="border-t border-slate-100 my-1.5 pt-1.5" />
-                        <button
-                          id="btn-admin-toggle"
-                          onClick={() => {
-                            setIsUtilityDropdownOpen(false);
-                            if (isAdminMode) {
-                              setIsAdminMode(false);
-                              setShowAdminDropdown(false);
-                              setShowCoachMgmt(false);
-                              setSuccessMessage('Modalità Amministratore disattivata.');
-                              setTimeout(() => setSuccessMessage(''), 3000);
-                            } else {
-                              setShowAdminLoginModal(true);
-                              setAdminPasswordInput('');
-                            }
-                          }}
-                          className={`w-full text-left px-3.5 py-2 text-xs flex items-center gap-2.5 font-bold transition-colors cursor-pointer ${
-                            isAdminMode 
-                              ? 'hover:bg-red-50 text-red-700 hover:text-red-800' 
-                              : 'hover:bg-amber-50 text-amber-800 hover:text-amber-900'
-                          }`}
-                        >
-                          <Shield className={`w-3.5 h-3.5 ${isAdminMode ? 'text-red-600' : 'text-amber-600'}`} />
-                          <span>{isAdminMode ? 'Disattiva Amministratore' : 'Accedi Admin'}</span>
-                        </button>
+                            )}
+                            {currentCoachId && (
+                              <>
+                                <div className="border-t border-slate-100 my-1.5 pt-1.5" />
+                                <div className="px-4 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                  🔗 Prenotazioni Clienti
+                                </div>
+                                <div className="px-4 py-1.5 space-y-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const link = `${window.location.origin}?bookingCoachId=${currentCoachId}`;
+                                      navigator.clipboard.writeText(link)
+                                        .then(() => {
+                                          setSuccessMessage('Link copiato negli appunti!');
+                                          setTimeout(() => setSuccessMessage(''), 3000);
+                                        })
+                                        .catch(() => {
+                                          setErrorMessage(`Copia il link manualmente: ${link}`);
+                                          setTimeout(() => setErrorMessage(''), 5000);
+                                        });
+                                      setIsUtilityDropdownOpen(false);
+                                    }}
+                                    className="w-full text-center px-3 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-[11px] font-bold transition-all cursor-pointer block"
+                                  >
+                                    📋 Copia Link Cliente
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                            <div className="border-t border-slate-100 my-1.5 pt-1.5" />
+                            <button
+                              id="btn-admin-toggle"
+                              type="button"
+                              onClick={() => {
+                                setIsUtilityDropdownOpen(false);
+                                if (isAdminMode) {
+                                  setIsAdminMode(false);
+                                  setShowAdminDropdown(false);
+                                  setShowCoachMgmt(false);
+                                  setSuccessMessage('Modalità Amministratore disattivata.');
+                                  setTimeout(() => setSuccessMessage(''), 3000);
+                                } else {
+                                  setShowAdminLoginModal(true);
+                                  setAdminPasswordInput('');
+                                }
+                              }}
+                              className={`w-full text-left px-4 py-2.5 md:py-2 text-xs flex items-center gap-2.5 font-bold transition-colors cursor-pointer ${
+                                isAdminMode 
+                                  ? 'hover:bg-red-50 text-red-700 hover:text-red-800' 
+                                  : 'hover:bg-amber-50 text-amber-800 hover:text-amber-900'
+                              }`}
+                            >
+                              <Shield className={`w-3.5 h-3.5 ${isAdminMode ? 'text-red-600' : 'text-amber-600'}`} />
+                              <span>{isAdminMode ? 'Disattiva Amministratore' : 'Accedi Admin'}</span>
+                            </button>
+                          </div>
+                          <div className="md:hidden shrink-0 border-t border-slate-100 p-2.5 bg-slate-50">
+                            <button
+                              type="button"
+                              onClick={() => setIsUtilityDropdownOpen(false)}
+                              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Chiudi
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </>
                   )}
@@ -4126,8 +4165,9 @@ export default function App() {
               {isAdminMode && (
                 <button
                   id="btn-pending-registrations"
+                  type="button"
                   onClick={() => setShowPendingRegistrationsModal(true)}
-                  className="relative p-2 rounded-lg text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-150 border border-amber-200 transition-all cursor-pointer flex items-center justify-center"
+                  className="relative p-2 rounded-lg text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all cursor-pointer flex items-center justify-center"
                   title={`${pendingRegistrations.length} Richieste registrazione coach in attesa`}
                 >
                   <UserPlus className="w-4 h-4" />
@@ -4143,7 +4183,12 @@ export default function App() {
                 <div className="relative">
                   <button
                     id="btn-admin-dropdown-toggle"
-                    onClick={() => setShowAdminDropdown(!showAdminDropdown)}
+                    type="button"
+                    onClick={() => {
+                      setIsAdminCoachPickerOpen(false);
+                      setIsUtilityDropdownOpen(false);
+                      setShowAdminDropdown(prev => !prev);
+                    }}
                     className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 flex items-center gap-1 cursor-pointer bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 shadow-sm"
                   >
                     <Settings className="w-3.5 h-3.5" />
@@ -4152,24 +4197,27 @@ export default function App() {
 
                   {showAdminDropdown && (
                     <>
-                      {/* Mobile backdrop to close admin dropdown on tap outside */}
+                      {/* Mobile & desktop backdrop to close admin dropdown on tap outside */}
                       <div 
-                        className="fixed inset-0 bg-slate-900/10 backdrop-blur-[1px] md:hidden z-45" 
+                        className="fixed inset-0 bg-slate-900/45 md:bg-transparent z-[100]" 
                         onClick={() => setShowAdminDropdown(false)} 
                       />
-                      <div className="fixed inset-x-4 top-[150px] md:absolute md:inset-x-auto md:right-0 md:top-auto md:mt-2 w-auto md:w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-4 space-y-4 z-50 text-slate-800 animate-scale-up max-h-[75vh] overflow-y-auto">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                          <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                            <Shield className="w-3.5 h-3.5 text-emerald-600" />
-                            Strumenti Admin
-                          </h4>
-                          <button
-                            onClick={() => setShowAdminDropdown(false)}
-                            className="text-slate-400 hover:text-slate-600 text-xs font-bold p-1"
-                          >
-                            ✕
-                          </button>
-                        </div>
+                      <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none md:static md:inset-auto md:block md:p-0">
+                        <div className="pointer-events-auto w-full max-w-sm md:absolute md:right-0 md:top-auto md:mt-2 md:w-72 bg-white rounded-2xl shadow-2xl md:shadow-xl border border-slate-200 p-4 space-y-4 z-[110] text-slate-800 max-h-[80dvh] md:max-h-[75vh] overflow-y-auto">
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                            <h4 className="font-display font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                              <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                              Strumenti Admin
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => setShowAdminDropdown(false)}
+                              className="text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg cursor-pointer transition-colors"
+                              aria-label="Chiudi strumenti admin"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
 
 
                       {/* USER PASSWORDS / PINS MANAGEMENT */}
@@ -4321,7 +4369,8 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                  </>
+                  </div>
+                </>
                   )}
                 </div>
               )}
