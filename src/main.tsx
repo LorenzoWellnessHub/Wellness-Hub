@@ -1,7 +1,17 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
+import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+// Register PWA service worker safely (auto-updates in background)
+try {
+  if ('serviceWorker' in navigator) {
+    registerSW({ immediate: true });
+  }
+} catch (e) {
+  console.warn('PWA service worker registration skipped:', e);
+}
 
 // Patch global fetch to resolve relative paths to absolute URLs.
 // This resolves Safari's "The string did not match the expected pattern" DOMException in sandboxed iframes.
@@ -64,4 +74,5 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
 

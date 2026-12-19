@@ -52,6 +52,9 @@ import { Coach, Slot, SlotSummary, Booking, ComputedBooking, TreatmentType, Memb
 import PublicClientBooking from './components/PublicClientBooking';
 import { PersonalReport } from './components/PersonalReport';
 import { AdminReport } from './components/AdminReport';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   getItalianDayName,
   formatItalianDate,
@@ -3716,40 +3719,45 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       
       {/* 1. Header Banner */}
-      <header className="bg-white border-b border-slate-200 py-4 px-4 sm:px-6 shadow-xs relative z-30">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 py-3 sm:py-4 px-4 sm:px-6 shadow-xs sticky top-0 z-30 safe-area-top">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
           
           {/* Logo & Brand */}
-          <div className="flex items-center gap-4">
-            <div className="relative w-20 h-20 flex items-center justify-center bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm p-0">
-              <img 
-                src={logoUrl} 
-                alt="The Wellness Hub Logo" 
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  // Fallback to text initials icon if image has trouble loading
-                  e.currentTarget.style.display = 'none';
-                  const fb = document.getElementById('logo-fallback');
-                  if (fb) fb.style.display = 'flex';
-                }}
-              />
-              <div 
-                id="logo-fallback" 
-                style={{ display: 'none' }}
-                className="absolute inset-0 bg-emerald-600 text-white font-bold text-xl items-center justify-center"
-              >
-                WH
+          <div className="w-full md:w-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+              <div className="relative w-12 h-12 sm:w-20 sm:h-20 flex items-center justify-center bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm p-0 shrink-0">
+                <img 
+                  src={logoUrl} 
+                  alt="The Wellness Hub Logo" 
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    // Fallback to text initials icon if image has trouble loading
+                    e.currentTarget.style.display = 'none';
+                    const fb = document.getElementById('logo-fallback');
+                    if (fb) fb.style.display = 'flex';
+                  }}
+                />
+                <div 
+                  id="logo-fallback" 
+                  style={{ display: 'none' }}
+                  className="absolute inset-0 bg-emerald-600 text-white font-bold text-lg sm:text-xl items-center justify-center"
+                >
+                  WH
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-display font-extrabold text-lg sm:text-2xl tracking-tight text-slate-900 truncate">The Wellness Hub</span>
+                  <span className="hidden sm:inline-flex bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-full border border-emerald-200">
+                    Gestione Coach
+                  </span>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-500 truncate">Pianificatore Benessere &amp; Priority Management</p>
               </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="font-display font-extrabold text-2xl tracking-tight text-slate-900">The Wellness Hub</span>
-                <span className="bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-full border border-emerald-200">
-                  Gestione Coach
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">Pianificatore Benessere & Priority Management</p>
+            <div className="shrink-0">
+              <PWAInstallButton variant="header" />
             </div>
           </div>
 
@@ -3974,6 +3982,12 @@ export default function App() {
                         >
                           <span className="text-sm">🗂️</span> Database Contatti
                         </button>
+                        <div className="border-t border-slate-100 mt-1 pt-1">
+                          <PWAInstallButton
+                            variant="menu"
+                            onActionComplete={() => setIsUtilityDropdownOpen(false)}
+                          />
+                        </div>
                         {currentCoachId && (
                           <button
                             onClick={() => {
@@ -4263,14 +4277,14 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 pb-24 md:pb-8 space-y-6">
 
         {!isLoggedIn && !isAdminMode ? (
-          <div className="max-w-md w-full mx-auto py-12 px-4">
-            <div className="bg-white rounded-2xl shadow-xl border border-slate-200/80 p-8 space-y-6 animate-scale-up">
+          <div className="max-w-md w-full mx-auto py-8 sm:py-12 px-2 sm:px-4">
+            <div className="bg-white rounded-3xl shadow-xl border border-slate-200/80 p-6 sm:p-8 space-y-6 animate-scale-up">
               
               <div className="text-center space-y-3">
-                <div className="inline-flex overflow-hidden rounded-3xl border border-slate-200 shadow-md w-36 h-36 mx-auto bg-white p-0">
+                <div className="inline-flex overflow-hidden rounded-3xl border border-slate-200 shadow-md w-32 h-32 sm:w-36 sm:h-36 mx-auto bg-white p-0">
                   <img 
                     src={logoUrl} 
                     alt="The Wellness Hub Logo" 
@@ -4282,6 +4296,7 @@ export default function App() {
                   <h2 className="font-display font-bold text-2xl text-slate-900 tracking-tight">The Wellness Hub Planner</h2>
                   <p className="text-xs text-slate-500 mt-1">Seleziona il tuo profilo operatore per iniziare ad operare sul calendario.</p>
                 </div>
+                <PWAInstallButton variant="banner" />
               </div>
 
               {/* Dynamic alert notices */}
@@ -6005,8 +6020,8 @@ export default function App() {
           </section>
         )}
 
-        {/* Screen Tabs Switcher */}
-        <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-px">
+        {/* Screen Tabs Switcher (Desktop — Mobile uses native fixed bottom tab bar) */}
+        <div className="hidden md:flex border-b border-slate-200 gap-2 overflow-x-auto pb-px">
           <button
             onClick={() => setActiveTab('dashboard')}
             className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
@@ -13736,6 +13751,18 @@ export default function App() {
           </div>
         );
       })()}
+
+      {/* Native-app-style Mobile Bottom Navigation Bar */}
+      {(isLoggedIn || isAdminMode) && (
+        <MobileBottomNav
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          isAdminMode={isAdminMode}
+        />
+      )}
+
+      {/* Offline Connectivity Banner */}
+      <OfflineIndicator />
 
     </div>
   );
