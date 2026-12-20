@@ -530,7 +530,7 @@ export const PersonalReport: React.FC<PersonalReportProps> = ({
           </div>
 
           {/* KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/40 border border-emerald-100 rounded-2xl p-4 shadow-3xs">
               <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
                 OSPITI TOTALI DEL MESE

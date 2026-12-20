@@ -9,6 +9,7 @@
 html {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
+  overflow-x: clip;
 }
 
 body {
@@ -16,6 +17,7 @@ body {
   background-color: #f8fafc; /* Slate 50 */
   color: #0f172a; /* Slate 900 */
   overscroll-behavior-y: contain;
+  overflow-x: clip;
 }
 
 /* Impedisce l'auto-zoom su dispositivi mobile (iOS/Safari) quando si seleziona un input, select o textarea */
@@ -26,11 +28,11 @@ body {
 }
 
 .safe-area-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
 }
 
 .safe-area-top {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
 }
 
 @keyframes slide-in {

@@ -47,7 +47,11 @@ import {
   History,
   ListOrdered,
   ArrowUpDown,
-  ChevronDown
+  ChevronDown,
+  Home,
+  PartyPopper,
+  Presentation,
+  BarChart3
 } from 'lucide-react';
 import { Coach, Slot, SlotSummary, Booking, ComputedBooking, TreatmentType, Member, PaymentRequest, EventItem, AppNotification, UtilityItem, OperatorEarning, MonthlyCheque, Contact, ShakePartyConfig, HomConfig, BookingAuditLog } from './types';
 import PublicClientBooking from './components/PublicClientBooking';
@@ -3116,10 +3120,10 @@ export default function App() {
                 ⚠️ Per favore, seleziona prima il tuo profilo operatore in alto a destra per registrare i guadagni di oggi.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6">
                 
                 {/* Left Column: Form & Personal Stats */}
-                <div className="lg:col-span-5 space-y-5">
+                <div className="md:col-span-5 space-y-5">
                   <div className={`p-4 rounded-2xl border ${activeCoachStyles.bg} ${activeCoachStyles.border} space-y-3`}>
                     <div className="flex justify-between items-center">
                       <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">INSERISCI GUADAGNO</span>
@@ -3261,7 +3265,7 @@ export default function App() {
                 </div>
 
                 {/* Right Column: Historical logs or Admin review */}
-                <div className="lg:col-span-7 space-y-4">
+                <div className="md:col-span-7 space-y-4">
                   
                   {/* Switchable views: History of the active coach OR Admin view of all coaches */}
                   <div className="flex border-b border-slate-100 pb-2 justify-between items-center">
@@ -3721,238 +3725,244 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       
       {/* 1. Header Banner */}
-      <header className="bg-white border-b border-slate-200 py-3 sm:py-4 px-4 sm:px-6 shadow-xs sticky top-0 z-40 safe-area-top">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
-          
-          {/* Logo & Brand */}
-          <div className="w-full md:w-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-              <div className="relative w-12 h-12 sm:w-20 sm:h-20 flex items-center justify-center bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm p-0 shrink-0">
-                <img 
-                  src={logoUrl} 
-                  alt="The Wellness Hub Logo" 
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    // Fallback to text initials icon if image has trouble loading
-                    e.currentTarget.style.display = 'none';
-                    const fb = document.getElementById('logo-fallback');
-                    if (fb) fb.style.display = 'flex';
-                  }}
-                />
-                <div 
-                  id="logo-fallback" 
-                  style={{ display: 'none' }}
-                  className="absolute inset-0 bg-emerald-600 text-white font-bold text-lg sm:text-xl items-center justify-center"
-                >
-                  WH
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-5 lg:px-6 pb-2.5 sm:pb-3 shadow-xs sticky top-0 z-40 safe-area-top">
+        <div className="max-w-7xl mx-auto flex flex-col gap-2.5">
+          {/* Primary Header Row: Brand (left), Inline Stats on xl+ (center), Active Coach & Controls (right) */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-3 min-w-0">
+            
+            {/* Logo & Brand */}
+            <div className="w-full md:w-auto flex items-center justify-between md:justify-start gap-2.5 sm:gap-3 min-w-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="relative w-10 h-10 sm:w-12 sm:h-12 lg:w-14 lg:h-14 flex items-center justify-center bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm p-0 shrink-0">
+                  <img 
+                    src={logoUrl} 
+                    alt="The Wellness Hub Logo" 
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      // Fallback to text initials icon if image has trouble loading
+                      e.currentTarget.style.display = 'none';
+                      const fb = document.getElementById('logo-fallback');
+                      if (fb) fb.style.display = 'flex';
+                    }}
+                  />
+                  <div 
+                    id="logo-fallback" 
+                    style={{ display: 'none' }}
+                    className="absolute inset-0 bg-emerald-600 text-white font-bold text-base sm:text-lg items-center justify-center"
+                  >
+                    WH
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-extrabold text-base sm:text-lg lg:text-xl tracking-tight text-slate-900 truncate">
+                      The Wellness Hub
+                    </span>
+                    <span className="hidden lg:inline-flex bg-emerald-50 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
+                      Gestione Coach
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    Pianificatore Benessere &amp; Priority Management
+                  </p>
                 </div>
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-display font-extrabold text-lg sm:text-2xl tracking-tight text-slate-900 truncate">The Wellness Hub</span>
-                  <span className="hidden sm:inline-flex bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-full border border-emerald-200">
-                    Gestione Coach
-                  </span>
+              <div className="md:hidden shrink-0">
+                <PWAInstallButton variant="header" />
+              </div>
+            </div>
+
+            {/* Quick Stats Panel inline ONLY on xl+ desktop screens (>=1280px) so iPad never clips or collides */}
+            {(isLoggedIn || isAdminMode) && (
+              <div className="hidden xl:flex items-center gap-2 text-xs bg-slate-50 py-1.5 px-2.5 rounded-xl border border-slate-200/80 shrink-0">
+                <div className="px-3 border-r border-slate-200 text-center">
+                  <span className="block font-bold text-slate-800 text-sm leading-tight">{totalBookingsCount}</span>
+                  <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold whitespace-nowrap">Ospiti Totali</span>
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-500 truncate">Pianificatore Benessere &amp; Priority Management</p>
+                <div className="px-3 border-r border-slate-200 text-center">
+                  <span className="block font-bold text-emerald-600 text-sm leading-tight">{totalConfirmedCount}</span>
+                  <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold whitespace-nowrap">Confermati</span>
+                </div>
+                <div className="px-3 text-center">
+                  <span className="block font-bold text-amber-500 text-sm leading-tight">{totalReserveCount}</span>
+                  <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold whitespace-nowrap">In Riserva</span>
+                </div>
               </div>
-            </div>
-            <div className="shrink-0">
-              <PWAInstallButton variant="header" />
-            </div>
-          </div>
+            )}
 
-          {/* Quick Stats Panel for the Week */}
-          {(isLoggedIn || isAdminMode) && (
-            <div className="w-full md:w-auto flex items-center justify-around md:justify-start gap-2 sm:gap-4 text-xs bg-slate-50 py-1.5 px-2 rounded-xl border border-slate-200/80">
-              <div className="px-2.5 sm:px-3 border-r border-slate-200 text-center flex-1 md:flex-none">
-                <span className="block font-bold text-slate-800 text-sm leading-tight">{totalBookingsCount}</span>
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Ospiti Totali</span>
-              </div>
-              <div className="px-2.5 sm:px-3 border-r border-slate-200 text-center flex-1 md:flex-none">
-                <span className="block font-bold text-emerald-600 text-sm leading-tight">{totalConfirmedCount}</span>
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Confermati</span>
-              </div>
-              <div className="px-2.5 sm:px-3 text-center flex-1 md:flex-none">
-                <span className="block font-bold text-amber-500 text-sm leading-tight">{totalReserveCount}</span>
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">In Riserva</span>
-              </div>
-            </div>
-          )}
+            {/* Core Profile switcher / Active Coach Selector & Actions */}
+            {(isLoggedIn || isAdminMode) && (
+              <div className="w-full md:w-auto flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200 shrink-0">
+                {isAdminMode ? (
+                  (() => {
+                    const activeCoach = coaches.find(c => c.id === currentCoachId);
+                    const activeStyles = getCoachColorClasses(activeCoach?.color || 'emerald');
+                    return (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          id="btn-admin-coach-picker"
+                          onClick={() => {
+                            setIsUtilityDropdownOpen(false);
+                            setShowAdminDropdown(false);
+                            setIsAdminCoachPickerOpen(prev => !prev);
+                          }}
+                          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap ${activeStyles.solid} text-white`}
+                          title="Cambia il coach con cui stai operando"
+                        >
+                          <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+                          <span className="max-w-[130px] lg:max-w-[170px] truncate">
+                            {activeCoach ? activeCoach.name : 'Seleziona Coach'}
+                          </span>
+                          <ChevronDown className={`w-3.5 h-3.5 opacity-90 shrink-0 transition-transform ${isAdminCoachPickerOpen ? 'rotate-180' : ''}`} />
+                        </button>
 
-          {/* Core Profile switcher / Active Coach Selector */}
-          {(isLoggedIn || isAdminMode) && (
-            <div className="w-full md:w-auto flex flex-wrap items-center justify-between md:justify-start gap-1.5 sm:gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
-              {isAdminMode ? (
-                (() => {
-                  const activeCoach = coaches.find(c => c.id === currentCoachId);
-                  const activeStyles = getCoachColorClasses(activeCoach?.color || 'emerald');
-                  return (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        id="btn-admin-coach-picker"
-                        onClick={() => {
-                          setIsUtilityDropdownOpen(false);
-                          setShowAdminDropdown(false);
-                          setIsAdminCoachPickerOpen(prev => !prev);
-                        }}
-                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${activeStyles.solid} text-white`}
-                        title="Cambia il coach con cui stai operando"
-                      >
-                        <span className="w-2 h-2 rounded-full bg-white shrink-0" />
-                        <span className="max-w-[140px] sm:max-w-[180px] truncate">
-                          {activeCoach ? activeCoach.name : 'Seleziona Coach'}
-                        </span>
-                        <ChevronDown className={`w-3.5 h-3.5 opacity-90 shrink-0 transition-transform ${isAdminCoachPickerOpen ? 'rotate-180' : ''}`} />
-                      </button>
-
-                      {isAdminCoachPickerOpen && (
-                        <>
-                          <div
-                            className="fixed inset-0 bg-slate-900/45 md:bg-transparent z-[100]"
-                            onClick={() => setIsAdminCoachPickerOpen(false)}
-                          />
-                          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none md:static md:inset-auto md:block md:p-0">
-                            <div className="pointer-events-auto w-full max-w-xs md:absolute md:top-auto md:left-0 md:mt-2 md:w-64 bg-white rounded-2xl shadow-2xl md:shadow-xl border border-slate-200 z-[110] text-slate-800 max-h-[80dvh] md:max-h-[75vh] flex flex-col overflow-hidden">
-                              <div className="shrink-0 flex items-center justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white">
-                                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                                  Stai operando come ({coaches.length})
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setIsAdminCoachPickerOpen(false)}
-                                  className="text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg cursor-pointer transition-colors"
-                                  aria-label="Chiudi elenco coach"
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              </div>
-                              <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                                {coaches.map(c => {
-                                  const styles = getCoachColorClasses(c.color);
-                                  const isActive = c.id === currentCoachId;
-                                  const hasPin = !!c.pin;
-                                  return (
-                                    <button
-                                      id={`coach-selector-${c.id}`}
-                                      key={c.id}
-                                      type="button"
-                                      onClick={() => {
-                                        handleCoachSelect(c);
-                                        setIsAdminCoachPickerOpen(false);
-                                      }}
-                                      className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                                        isActive
-                                          ? `${styles.solid} text-white shadow-xs`
-                                          : 'bg-white hover:bg-slate-50 text-slate-700'
-                                      }`}
-                                      title={hasPin ? 'Richiede un PIN di sicurezza' : 'Accesso libero'}
-                                    >
-                                      <span className="flex items-center gap-2 min-w-0">
-                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : styles.solid}`} />
-                                        <span className="truncate">{c.name}</span>
-                                      </span>
-                                      <span className="flex items-center gap-1 shrink-0">
-                                        {hasPin && (
-                                          <Lock className={`w-3 h-3 opacity-70 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                                        )}
-                                        {isActive && <Check className="w-3.5 h-3.5 text-white" />}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
+                        {isAdminCoachPickerOpen && (
+                          <>
+                            <div
+                              className="fixed inset-0 bg-slate-900/45 md:bg-transparent z-[100]"
+                              onClick={() => setIsAdminCoachPickerOpen(false)}
+                            />
+                            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none md:static md:inset-auto md:block md:p-0">
+                              <div className="pointer-events-auto w-full max-w-xs md:absolute md:top-auto md:right-0 lg:left-0 lg:right-auto md:mt-2 md:w-64 bg-white rounded-2xl shadow-2xl md:shadow-xl border border-slate-200 z-[110] text-slate-800 max-h-[80dvh] md:max-h-[75vh] flex flex-col overflow-hidden">
+                                <div className="shrink-0 flex items-center justify-between px-3.5 py-2.5 border-b border-slate-100 bg-white">
+                                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                    Stai operando come ({coaches.length})
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsAdminCoachPickerOpen(false)}
+                                    className="text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg cursor-pointer transition-colors"
+                                    aria-label="Chiudi elenco coach"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+                                <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                                  {coaches.map(c => {
+                                    const styles = getCoachColorClasses(c.color);
+                                    const isActive = c.id === currentCoachId;
+                                    const hasPin = !!c.pin;
+                                    return (
+                                      <button
+                                        id={`coach-selector-${c.id}`}
+                                        key={c.id}
+                                        type="button"
+                                        onClick={() => {
+                                          handleCoachSelect(c);
+                                          setIsAdminCoachPickerOpen(false);
+                                        }}
+                                        className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                                          isActive
+                                            ? `${styles.solid} text-white shadow-xs`
+                                            : 'bg-white hover:bg-slate-50 text-slate-700'
+                                        }`}
+                                        title={hasPin ? 'Richiede un PIN di sicurezza' : 'Accesso libero'}
+                                      >
+                                        <span className="flex items-center gap-2 min-w-0">
+                                          <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-white' : styles.solid}`} />
+                                          <span className="truncate">{c.name}</span>
+                                        </span>
+                                        <span className="flex items-center gap-1 shrink-0">
+                                          {hasPin && (
+                                            <Lock className={`w-3 h-3 opacity-70 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                                          )}
+                                          {isActive && <Check className="w-3.5 h-3.5 text-white" />}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })()
-              ) : (
-                (() => {
-                  const activeCoach = coaches.find(c => c.id === currentCoachId);
-                  if (!activeCoach) return null;
-                  const styles = getCoachColorClasses(activeCoach.color);
-                  return (
-                    <div className="flex items-center gap-2 px-1">
-                      <span className="hidden sm:inline text-xs font-semibold text-slate-500">Operatore Attivo:</span>
-                      <div className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-xs ${styles.solid} flex items-center gap-1.5`}>
-                        <span className="w-2 h-2 rounded-full bg-white" />
-                        {activeCoach.name}
+                          </>
+                        )}
                       </div>
-                      <button
-                        id="btn-logout"
-                        onClick={() => {
-                          localStorage.removeItem('wellness_hub_logged_coach_id');
-                          setIsLoggedIn(false);
-                          setCurrentCoachId('');
-                          setLoginSelectedCoach(null);
-                          setSuccessMessage('Arrivederci! Sessione terminata.');
-                          setTimeout(() => setSuccessMessage(''), 3000);
-                        }}
-                        className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 rounded-lg font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                        title="Scollegati ed esci dal tuo profilo"
-                      >
-                        <Unlock className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Cambia Utente</span>
-                        <span className="sm:hidden">Esci</span>
-                      </button>
-                    </div>
-                  );
-                })()
-              )}
-              
-              {isAdminMode && (
-                <button
-                  id="btn-manage-coaches"
-                  onClick={() => setShowCoachMgmt(!showCoachMgmt)}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 font-semibold text-xs ${
-                    showCoachMgmt 
-                      ? 'bg-emerald-600 text-white shadow-xs' 
-                      : 'hover:bg-slate-200 text-slate-700 bg-white border border-slate-200'
-                  }`}
-                  title="Gestione Coach & Utenze (Riservato Admin)"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Gestione</span>
-                </button>
-              )}
+                    );
+                  })()
+                ) : (
+                  (() => {
+                    const activeCoach = coaches.find(c => c.id === currentCoachId);
+                    if (!activeCoach) return null;
+                    const styles = getCoachColorClasses(activeCoach.color);
+                    return (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className={`px-2.5 py-1.5 rounded-lg text-xs font-bold text-white shadow-xs ${styles.solid} flex items-center gap-1.5 whitespace-nowrap min-w-0`}>
+                          <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+                          <span className="max-w-[130px] lg:max-w-[180px] truncate">{activeCoach.name}</span>
+                        </div>
+                        <button
+                          id="btn-logout"
+                          type="button"
+                          onClick={() => {
+                            localStorage.removeItem('wellness_hub_logged_coach_id');
+                            setIsLoggedIn(false);
+                            setCurrentCoachId('');
+                            setLoginSelectedCoach(null);
+                            setSuccessMessage('Arrivederci! Sessione terminata.');
+                            setTimeout(() => setSuccessMessage(''), 3000);
+                          }}
+                          className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 rounded-lg font-semibold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                          title="Scollegati ed esci dal tuo profilo"
+                        >
+                          <Unlock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Esci</span>
+                        </button>
+                      </div>
+                    );
+                  })()
+                )}
+                
+                {isAdminMode && (
+                  <button
+                    id="btn-manage-coaches"
+                    type="button"
+                    onClick={() => setShowCoachMgmt(!showCoachMgmt)}
+                    className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 font-semibold text-xs whitespace-nowrap shrink-0 ${
+                      showCoachMgmt 
+                        ? 'bg-emerald-600 text-white shadow-xs' 
+                        : 'hover:bg-slate-200 text-slate-700 bg-white border border-slate-200'
+                    }`}
+                    title="Gestione Coach & Utenze (Riservato Admin)"
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden lg:inline">Gestione</span>
+                  </button>
+                )}
 
-              {/* Personal Reminders Bell Button (strictly for logged in coach) */}
-              {isLoggedIn && currentCoachId && (
-                <button
-                  id="btn-personal-reminders"
-                  type="button"
-                  onClick={() => setIsRemindersDrawerOpen(true)}
-                  className={`px-3 py-2 rounded-xl transition-all relative cursor-pointer border flex items-center gap-1.5 text-xs font-bold ${
-                    urgentReminders.length > 0
-                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300 shadow-xs ring-2 ring-rose-300 animate-pulse'
-                      : coachRemindersList.filter(r => !r.isCompleted).length > 0
-                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 shadow-2xs'
-                      : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 shadow-2xs'
-                  }`}
-                  title={`I tuoi promemoria personali (${coachRemindersList.filter(r => !r.isCompleted).length} attivi)`}
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Promemoria</span>
-                  {urgentReminders.length > 0 ? (
-                    <span className="bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-4 text-center">
-                      {urgentReminders.length}
-                    </span>
-                  ) : coachRemindersList.filter(r => !r.isCompleted).length > 0 ? (
-                    <span className="bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-4 text-center">
-                      {coachRemindersList.filter(r => !r.isCompleted).length}
-                    </span>
-                  ) : null}
-                </button>
-              )}
+                {/* Personal Reminders Bell Button (strictly for logged in coach) */}
+                {isLoggedIn && currentCoachId && (
+                  <button
+                    id="btn-personal-reminders"
+                    type="button"
+                    onClick={() => setIsRemindersDrawerOpen(true)}
+                    className={`px-2.5 py-1.5 rounded-lg transition-all relative cursor-pointer border flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 ${
+                      urgentReminders.length > 0
+                        ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300 shadow-xs ring-2 ring-rose-300 animate-pulse'
+                        : coachRemindersList.filter(r => !r.isCompleted).length > 0
+                        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 shadow-2xs'
+                        : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 shadow-2xs'
+                    }`}
+                    title={`I tuoi promemoria personali (${coachRemindersList.filter(r => !r.isCompleted).length} attivi)`}
+                  >
+                    <Bell className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xl:inline">Promemoria</span>
+                    {urgentReminders.length > 0 ? (
+                      <span className="bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-4 text-center">
+                        {urgentReminders.length}
+                      </span>
+                    ) : coachRemindersList.filter(r => !r.isCompleted).length > 0 ? (
+                      <span className="bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full min-w-4 text-center">
+                        {coachRemindersList.filter(r => !r.isCompleted).length}
+                      </span>
+                    ) : null}
+                  </button>
+                )}
 
-              {/* Utility Dropdown (3 lines / hamburger menu) */}
-              {(isLoggedIn || isAdminMode) && (
-                <div className="relative">
+                {/* Utility Dropdown (3 lines / hamburger menu) */}
+                {(isLoggedIn || isAdminMode) && (
+                  <div className="relative shrink-0">
                   <button
                     id="btn-utilities-toggle"
                     type="button"
@@ -4374,6 +4384,29 @@ export default function App() {
                   )}
                 </div>
               )}
+
+              <div className="hidden md:block shrink-0">
+                <PWAInstallButton variant="header" />
+              </div>
+            </div>
+          )}
+          </div>
+
+          {/* Slim Compact Stats Bar for Mobile & iPad (< xl) — cleanly aligned, zero collision */}
+          {(isLoggedIn || isAdminMode) && (
+            <div className="xl:hidden w-full grid grid-cols-3 divide-x divide-slate-200 text-xs bg-slate-50 py-1.5 px-2 rounded-xl border border-slate-200/80">
+              <div className="px-2 flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 text-center">
+                <span className="font-extrabold text-slate-800 text-sm leading-tight">{totalBookingsCount}</span>
+                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Ospiti Totali</span>
+              </div>
+              <div className="px-2 flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 text-center">
+                <span className="font-extrabold text-emerald-600 text-sm leading-tight">{totalConfirmedCount}</span>
+                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Confermati</span>
+              </div>
+              <div className="px-2 flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 text-center">
+                <span className="font-extrabold text-amber-500 text-sm leading-tight">{totalReserveCount}</span>
+                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">In Riserva</span>
+              </div>
             </div>
           )}
 
@@ -6124,77 +6157,89 @@ export default function App() {
           </section>
         )}
 
-        {/* Screen Tabs Switcher (Desktop — Mobile uses native fixed bottom tab bar) */}
-        <div className="hidden md:flex border-b border-slate-200 gap-2 overflow-x-auto pb-px">
+        {/* Screen Tabs Switcher (iPadOS & Desktop segmented app bar — Phone uses native fixed bottom bar) */}
+        <nav
+          aria-label="Navigazione principale"
+          className="hidden md:flex items-center gap-1.5 bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-xs"
+        >
           <button
+            type="button"
             onClick={() => setActiveTab('dashboard')}
-            className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+            className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'dashboard'
-                ? 'border-emerald-600 text-emerald-700 font-extrabold bg-emerald-50/10'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
             }`}
           >
-            <span className="text-base">🏠</span>
-            Dashboard
+            <Home className="w-4 h-4 shrink-0" />
+            <span>Dashboard</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('viso')}
-            className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+            className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'viso'
-                ? 'border-emerald-600 text-emerald-700 font-extrabold bg-emerald-50/10'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
             }`}
           >
-            <span className="text-base">🌸</span>
-            Trattamenti Viso
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="xl:hidden">Viso</span>
+            <span className="hidden xl:inline">Trattamenti Viso</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('corpo')}
-            className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+            className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'corpo'
-                ? 'border-emerald-600 text-emerald-700 font-extrabold bg-emerald-50/10'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
             }`}
           >
-            <span className="text-base">⚖️</span>
-            Valutazioni Corporee
+            <Scale className="w-4 h-4 shrink-0" />
+            <span className="xl:hidden">Corpo</span>
+            <span className="hidden xl:inline">Valutazioni Corporee</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('shakeparty')}
-            className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+            className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'shakeparty'
-                ? 'border-purple-600 text-purple-700 font-extrabold bg-purple-50/10'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                ? 'bg-purple-600 text-white shadow-xs font-extrabold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-purple-50/70'
             }`}
           >
-            <span className="text-base">🥤</span>
-            Shake Party
+            <PartyPopper className="w-4 h-4 shrink-0" />
+            <span>Shake Party</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('hom')}
-            className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+            className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'hom'
-                ? 'border-blue-600 text-blue-700 font-extrabold bg-blue-50/10'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                ? 'bg-blue-600 text-white shadow-xs font-extrabold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-blue-50/70'
             }`}
           >
-            <span className="text-base">🏢</span>
-            HOM
+            <Presentation className="w-4 h-4 shrink-0" />
+            <span>HOM</span>
           </button>
           {isAdminMode && (
             <button
+              type="button"
               onClick={() => setActiveTab('resoconto')}
-              className={`px-6 py-3.5 border-b-2 text-sm font-bold flex items-center gap-2 transition-all shrink-0 cursor-pointer ${
+              className={`flex-1 justify-center px-2.5 lg:px-4 py-2.5 rounded-xl text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'resoconto'
-                  ? 'border-emerald-600 text-emerald-700 font-extrabold bg-emerald-50/10'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                  ? 'bg-slate-900 text-white shadow-xs font-extrabold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
               }`}
             >
-              <span className="text-base">📊</span>
-              Resoconto Giorno per Giorno
+              <BarChart3 className="w-4 h-4 shrink-0" />
+              <span className="xl:hidden">Resoconto</span>
+              <span className="hidden xl:inline">Resoconto Giornaliero</span>
             </button>
           )}
-        </div>
+        </nav>
 
         {/* 2. Calendar Week Navigation & Controls Dashboard */}
         {(activeTab === 'viso' || activeTab === 'corpo' || activeTab === 'resoconto') && (
@@ -7793,10 +7838,10 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6">
                 {/* Form Prenotazione Postazione */}
-                <div className="lg:col-span-1">
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5 sticky top-24">
+                <div className="md:col-span-5 lg:col-span-4">
+                  <div className="bg-white border border-slate-200 rounded-3xl p-5 lg:p-6 shadow-xs space-y-5 md:sticky md:top-28">
                     <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
                       <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
                         <UserPlus className="w-5 h-5" />
@@ -7925,7 +7970,7 @@ export default function App() {
                 </div>
 
                 {/* Elenco Postazioni Prenotate */}
-                <div className="lg:col-span-2 space-y-4">
+                <div className="md:col-span-7 lg:col-span-8 space-y-4">
                   <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                       <div className="flex items-center gap-3">
@@ -8212,10 +8257,10 @@ export default function App() {
             </div>
 
             {/* Booking & List Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6">
               {/* Form Prenotazione Postazione */}
-              <div className="lg:col-span-1">
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5 sticky top-24">
+              <div className="md:col-span-5 lg:col-span-4">
+                <div className="bg-white border border-slate-200 rounded-3xl p-5 lg:p-6 shadow-xs space-y-5 md:sticky md:top-28">
                   <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
                     <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                       <UserPlus className="w-5 h-5" />
@@ -8344,7 +8389,7 @@ export default function App() {
               </div>
 
               {/* Elenco Postazioni Prenotate */}
-              <div className="lg:col-span-2 space-y-4">
+              <div className="md:col-span-7 lg:col-span-8 space-y-4">
                 <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                     <div className="flex items-center gap-3">
@@ -12137,7 +12182,7 @@ export default function App() {
                       setMobileContactsTab('form');
                     }
                   }}
-                  className="lg:hidden bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs font-black flex items-center gap-1 shadow-3xs"
+                  className="md:hidden bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs font-black flex items-center gap-1 shadow-3xs"
                 >
                   {mobileContactsTab === 'form' ? (
                     <>
@@ -12176,18 +12221,18 @@ export default function App() {
               </div>
             </div>
 
-            {/* Fullscreen Main Workspace */}
-            <div className="flex-1 min-h-0 p-2 sm:p-4 lg:p-5 flex flex-col lg:flex-row gap-3 lg:gap-5 overflow-hidden">
-              {/* Form Column: On mobile, only shown if mobileContactsTab === 'form'; on lg desktop, always visible */}
-              <div className={`w-full lg:w-[380px] xl:w-[410px] shrink-0 h-full flex flex-col overflow-hidden ${
-                mobileContactsTab === 'form' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
+            {/* Fullscreen Main Workspace (Split-View on iPad & Desktop) */}
+            <div className="flex-1 min-h-0 p-2 sm:p-4 lg:p-5 flex flex-col md:flex-row gap-3 lg:gap-5 overflow-hidden">
+              {/* Form Column: On mobile, only shown if mobileContactsTab === 'form'; on iPad/desktop (md+), always visible */}
+              <div className={`w-full md:w-[320px] lg:w-[380px] xl:w-[410px] shrink-0 h-full flex flex-col overflow-hidden ${
+                mobileContactsTab === 'form' ? 'flex flex-1 md:flex-none' : 'hidden md:flex'
               }`}>
                 {renderContactForm()}
               </div>
 
-              {/* Table / List Column: On mobile, only shown if mobileContactsTab === 'list'; on lg desktop, always visible */}
+              {/* Table / List Column: On mobile, only shown if mobileContactsTab === 'list'; on iPad/desktop (md+), always visible */}
               <div className={`flex-1 min-w-0 h-full flex flex-col overflow-hidden ${
-                mobileContactsTab === 'list' ? 'flex' : 'hidden lg:flex'
+                mobileContactsTab === 'list' ? 'flex' : 'hidden md:flex'
               }`}>
                 {renderContactsTableAndFilters()}
               </div>
@@ -12225,7 +12270,7 @@ export default function App() {
                         setMobileContactsTab('form');
                       }
                     }}
-                    className="lg:hidden bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-xl transition-all cursor-pointer text-xs font-black flex items-center gap-1 shadow-3xs"
+                    className="md:hidden bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-xl transition-all cursor-pointer text-xs font-black flex items-center gap-1 shadow-3xs"
                   >
                     {mobileContactsTab === 'form' ? '📋 Elenco' : '➕ Nuovo'}
                   </button>
@@ -12252,15 +12297,15 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Windowed Body */}
-              <div className="p-2.5 sm:p-4 lg:p-5 overflow-hidden flex-1 flex flex-col lg:flex-row gap-3 lg:gap-5 min-h-0 bg-slate-100/50">
-                <div className={`w-full lg:w-[360px] shrink-0 h-full flex flex-col overflow-hidden ${
-                  mobileContactsTab === 'form' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
+              {/* Windowed Body (Split-View on iPad & Desktop) */}
+              <div className="p-2.5 sm:p-4 lg:p-5 overflow-hidden flex-1 flex flex-col md:flex-row gap-3 lg:gap-5 min-h-0 bg-slate-100/50">
+                <div className={`w-full md:w-[310px] lg:w-[360px] shrink-0 h-full flex flex-col overflow-hidden ${
+                  mobileContactsTab === 'form' ? 'flex flex-1 md:flex-none' : 'hidden md:flex'
                 }`}>
                   {renderContactForm()}
                 </div>
                 <div className={`flex-1 min-w-0 h-full flex flex-col overflow-hidden ${
-                  mobileContactsTab === 'list' ? 'flex' : 'hidden lg:flex'
+                  mobileContactsTab === 'list' ? 'flex' : 'hidden md:flex'
                 }`}>
                   {renderContactsTableAndFilters()}
                 </div>
