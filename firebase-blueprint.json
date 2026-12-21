@@ -10,6 +10,7 @@
         "color": { "type": "string" },
         "pin": { "type": "string" },
         "isAdmin": { "type": "boolean" },
+        "canCreateSlots": { "type": "boolean" },
         "phone": { "type": "string" },
         "email": { "type": "string" },
         "sponsorName": { "type": "string" },

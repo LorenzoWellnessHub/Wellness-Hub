@@ -280,6 +280,17 @@ export default function App() {
   const [editingCoachColor, setEditingCoachColor] = useState<string>('emerald');
   const [editingCoachPin, setEditingCoachPin] = useState<string>('');
   const [editingCoachIsAdmin, setEditingCoachIsAdmin] = useState<boolean>(false);
+  const [editingCoachCanCreateSlots, setEditingCoachCanCreateSlots] = useState<boolean>(false);
+
+  // Derived permission: Admin OR coach explicitly authorized to insert booking slots ONLY
+  const activeLoggedCoach = coaches.find(c => c.id === currentCoachId);
+  const canAddBookingSlots = isAdminMode || !!activeLoggedCoach?.canCreateSlots;
+
+  const getPrivilegedHeaders = (): Record<string, string> => ({
+    'Content-Type': 'application/json',
+    ...(currentCoachId ? { 'x-coach-id': currentCoachId } : {}),
+    ...(isAdminMode ? { 'x-admin-password': adminPassword } : {})
+  });
   
   // Filters
   const [treatmentFilter, setTreatmentFilter] = useState<'all' | TreatmentType>('all');
@@ -1183,7 +1194,7 @@ export default function App() {
     try {
       const response = await fetch('/api/slots', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getPrivilegedHeaders(),
         body: JSON.stringify({
           treatmentType: customSlotType,
           date: customSlotDate,
@@ -1296,7 +1307,7 @@ export default function App() {
     try {
       const response = await fetch('/api/slots/batch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getPrivilegedHeaders(),
         body: JSON.stringify({
           slots: selectedMultiTimes.map(item => ({
             treatmentType: multiSlotTreatment,
@@ -1334,7 +1345,7 @@ export default function App() {
       setActionLoading(true);
       const res = await fetch(`/api/slots/${encodeURIComponent(slotId)}/type`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getPrivilegedHeaders(),
         body: JSON.stringify({ slotType: newType })
       });
       if (!res.ok) {
@@ -1361,7 +1372,8 @@ export default function App() {
     setErrorMessage('');
     try {
       const response = await fetch(`/api/slots/${slotId}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: getPrivilegedHeaders()
       });
 
       if (!response.ok) {
@@ -1390,7 +1402,8 @@ export default function App() {
     setErrorMessage('');
     try {
       const response = await fetch(`/api/slots/day/${dateStr}?treatmentType=viso`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: getPrivilegedHeaders()
       });
 
       if (!response.ok) {
@@ -1807,17 +1820,19 @@ export default function App() {
     try {
       const response = await fetch(`/api/coaches/${editingCoachId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getPrivilegedHeaders(),
         body: JSON.stringify({
           name: editingCoachName.trim(),
           color: editingCoachColor,
           pin: editingCoachPin.trim(),
-          isAdmin: editingCoachIsAdmin
+          isAdmin: editingCoachIsAdmin,
+          canCreateSlots: editingCoachCanCreateSlots
         })
       });
 
       if (!response.ok) {
-        throw new Error('Errore durante il salvataggio delle modifiche.');
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Errore durante il salvataggio delle modifiche.');
       }
 
       await fetchData();
@@ -1826,6 +1841,37 @@ export default function App() {
       setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err: any) {
       setErrorMessage(err.message || 'Impossibile aggiornare il coach.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Quick 1-click toggle for delegating slot-creation permission ONLY (without admin rights)
+  const handleToggleCoachSlotPermission = async (coach: Coach) => {
+    setActionLoading(true);
+    setErrorMessage('');
+    const nextValue = !coach.canCreateSlots;
+    try {
+      const response = await fetch(`/api/coaches/${coach.id}`, {
+        method: 'PUT',
+        headers: getPrivilegedHeaders(),
+        body: JSON.stringify({ canCreateSlots: nextValue })
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || "Impossibile aggiornare l'autorizzazione turni.");
+      }
+
+      await fetchData();
+      setSuccessMessage(
+        nextValue
+          ? `${coach.name} ora è autorizzato a inserire nuovi turni di prenotazione.`
+          : `Autorizzazione inserimento turni revocata a ${coach.name}.`
+      );
+      setTimeout(() => setSuccessMessage(''), 3500);
+    } catch (err: any) {
+      setErrorMessage(err.message || "Impossibile aggiornare l'autorizzazione turni.");
     } finally {
       setActionLoading(false);
     }
@@ -5094,18 +5140,39 @@ export default function App() {
                       <p className="text-[10px] text-slate-400 mt-0.5">Se impostato, l'accesso a questa utenza richiederà questo PIN.</p>
                     </div>
 
-                    <div className="flex items-center gap-2 py-1">
-                      <input
-                        id="edit-is-admin-checkbox"
-                        type="checkbox"
-                        checked={editingCoachIsAdmin}
-                        onChange={(e) => setEditingCoachIsAdmin(e.target.checked)}
-                        className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
-                      />
-                      <label htmlFor="edit-is-admin-checkbox" className="text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer">
-                        <Shield className="w-3.5 h-3.5 text-blue-600" />
-                        Privilegi Amministratore (Admin)
-                      </label>
+                    <div className="space-y-2 py-1">
+                      <div className="flex items-start gap-2 bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-2.5">
+                        <input
+                          id="edit-can-create-slots-checkbox"
+                          type="checkbox"
+                          checked={editingCoachCanCreateSlots}
+                          onChange={(e) => setEditingCoachCanCreateSlots(e.target.checked)}
+                          className="w-4 h-4 mt-0.5 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer"
+                        />
+                        <label htmlFor="edit-can-create-slots-checkbox" className="cursor-pointer">
+                          <span className="text-xs font-bold text-emerald-900 flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                            Autorizza inserimento turni
+                          </span>
+                          <span className="block text-[10px] text-emerald-700/90 mt-0.5">
+                            Permette solo di aggiungere nuovi turni di prenotazione, senza altri privilegi Admin.
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <input
+                          id="edit-is-admin-checkbox"
+                          type="checkbox"
+                          checked={editingCoachIsAdmin}
+                          onChange={(e) => setEditingCoachIsAdmin(e.target.checked)}
+                          className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
+                        />
+                        <label htmlFor="edit-is-admin-checkbox" className="text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer">
+                          <Shield className="w-3.5 h-3.5 text-blue-600" />
+                          Privilegi Amministratore completi (Admin)
+                        </label>
+                      </div>
                     </div>
 
                     <button
@@ -5142,7 +5209,7 @@ export default function App() {
                   </form>
                 )}
 
-                {/* List of current Coaches with Edit and Delete capability */}
+                {/* List of current Coaches with Edit, Slot-Permission toggle, and Delete capability */}
                 <div className="space-y-2">
                   <h3 className="text-sm font-bold text-slate-700">Coach Attivi nel Sistema</h3>
                   <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
@@ -5151,16 +5218,17 @@ export default function App() {
                       const weeklyCount = getCoachWeeklyConfirmedCount(c.id);
                       const hasPin = !!c.pin;
                       const isCoachAdmin = !!c.isAdmin;
+                      const hasSlotPermission = !!c.canCreateSlots;
                       return (
-                        <div key={c.id} className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors">
-                          <div className="flex items-center gap-2">
-                            <span className={`w-3 h-3 rounded-full ${styles.solid}`} />
-                            <div>
-                              <div className="flex items-center gap-1.5">
+                        <div key={c.id} className="flex items-center justify-between gap-2 p-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`w-3 h-3 rounded-full shrink-0 ${styles.solid}`} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedCoachForDetails(c)}
-                                  className="text-sm font-bold text-slate-800 hover:text-emerald-600 hover:underline transition-all text-left cursor-pointer"
+                                  className="text-sm font-bold text-slate-800 hover:text-emerald-600 hover:underline transition-all text-left cursor-pointer truncate"
                                   title="Visualizza anagrafica coach"
                                 >
                                   {c.name}
@@ -5168,6 +5236,11 @@ export default function App() {
                                 {isCoachAdmin && (
                                   <span className="bg-red-50 text-red-700 text-[9px] font-bold px-1.5 py-0.5 rounded border border-red-200 flex items-center gap-0.5">
                                     <Shield className="w-2.5 h-2.5" /> Admin
+                                  </span>
+                                )}
+                                {!isCoachAdmin && hasSlotPermission && (
+                                  <span className="bg-emerald-50 text-emerald-700 text-[9px] font-bold px-1.5 py-0.5 rounded border border-emerald-200 flex items-center gap-0.5">
+                                    <Calendar className="w-2.5 h-2.5" /> Crea Turni
                                   </span>
                                 )}
                                 {hasPin && (
@@ -5179,7 +5252,27 @@ export default function App() {
                               <span className="block text-[10px] text-slate-500">{weeklyCount} ospiti confermati questa settimana</span>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
+                            {!isCoachAdmin && (
+                              <button
+                                type="button"
+                                disabled={actionLoading}
+                                onClick={() => handleToggleCoachSlotPermission(c)}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                                  hasSlotPermission
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-2xs'
+                                    : 'bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200 hover:border-emerald-200'
+                                }`}
+                                title={
+                                  hasSlotPermission
+                                    ? 'Revoca autorizzazione inserimento turni'
+                                    : 'Autorizza solo l\'inserimento di nuovi turni di prenotazione'
+                                }
+                              >
+                                <Calendar className="w-3 h-3 shrink-0" />
+                                <span>{hasSlotPermission ? 'Turni: Sì' : '+ Turni'}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -5188,6 +5281,7 @@ export default function App() {
                                 setEditingCoachColor(c.color);
                                 setEditingCoachPin(c.pin || '');
                                 setEditingCoachIsAdmin(!!c.isAdmin);
+                                setEditingCoachCanCreateSlots(!!c.canCreateSlots);
                               }}
                               className="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
                               title="Modifica Utenza (PIN, Permessi, Colore)"
@@ -6301,9 +6395,10 @@ export default function App() {
                     <span>Regole Priorità</span>
                   </button>
 
-                  {/* Custom Slot (Flexible Turn) Adder */}
-                  {isAdminMode && (
+                  {/* Custom Slot (Flexible Turn) Adder — Admin or delegated coach */}
+                  {canAddBookingSlots && (
                     <button
+                      type="button"
                       onClick={() => {
                         setMultiSlotDate(selectedVisoDate || sortedDates[0] || getTodayDateStr());
                         handleApplyPreset('pomeriggio');
@@ -6541,7 +6636,7 @@ export default function App() {
                 </div>
                 <h3 className="font-display font-bold text-slate-700 text-lg">Nessun turno programmato</h3>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Non ci sono turni programmati per la settimana selezionata.{isAdminMode && ' Clicca su "Aggiungi Turni Multipli" per aggiungerne uno personalizzato!'}
+                  Non ci sono turni programmati per la settimana selezionata.{canAddBookingSlots && ' Clicca su "Aggiungi Turni Multipli" per aggiungerne uno personalizzato!'}
                 </p>
               </div>
             ) : (
@@ -6559,8 +6654,8 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      {isAdminMode && (
+                    <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                      {canAddBookingSlots && (
                         <button
                           type="button"
                           onClick={() => {
@@ -6760,7 +6855,7 @@ export default function App() {
                             </div>
                           </div>
 
-                          {isAdminMode && (
+                          {canAddBookingSlots && (
                             <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
                               <button
                                 type="button"
@@ -6773,14 +6868,16 @@ export default function App() {
                               >
                                 <Plus className="w-3.5 h-3.5" /> Aggiungi turni per {getItalianDayName(dateStr)}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteWholeDay(dateStr)}
-                                className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
-                                title={`Elimina tutti i turni di ${getItalianDayName(dateStr)}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" /> Rimuovi Giornata
-                              </button>
+                              {isAdminMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteWholeDay(dateStr)}
+                                  className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                                  title={`Elimina tutti i turni di ${getItalianDayName(dateStr)}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Rimuovi Giornata
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -8832,8 +8929,8 @@ export default function App() {
         </div>
       )}
 
-      {/* 8. Modal: ADD MULTIPLE SLOTS PER DAY (ADMIN) */}
-      {(showCustomSlotModal || showMultiSlotModal) && (
+      {/* 8. Modal: ADD MULTIPLE SLOTS PER DAY (ADMIN OR DELEGATED COACH) */}
+      {(showCustomSlotModal || showMultiSlotModal) && canAddBookingSlots && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 p-6 sm:p-7 space-y-5 animate-scale-up my-8 max-h-[92vh] flex flex-col">
             

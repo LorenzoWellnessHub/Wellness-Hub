@@ -947,6 +947,29 @@ app.post('/api/admin/config', async (req, res) => {
   });
 });
 
+// Authorization helpers for role-based permissions
+function isAdminRequest(req: express.Request, db: DbState): boolean {
+  const adminPwdHeader = String(req.headers['x-admin-password'] || '').trim();
+  const coachIdHeader = String(req.headers['x-coach-id'] || '').trim();
+  const expectedPwd = (db.adminPassword || 'admin123').trim();
+  if (adminPwdHeader && adminPwdHeader === expectedPwd) return true;
+  if (coachIdHeader) {
+    const requestingCoach = db.coaches.find(c => c.id === coachIdHeader);
+    if (requestingCoach?.isAdmin) return true;
+  }
+  return false;
+}
+
+function canCreateSlotsRequest(req: express.Request, db: DbState): boolean {
+  if (isAdminRequest(req, db)) return true;
+  const coachIdHeader = String(req.headers['x-coach-id'] || '').trim();
+  if (coachIdHeader) {
+    const requestingCoach = db.coaches.find(c => c.id === coachIdHeader);
+    if (requestingCoach?.canCreateSlots) return true;
+  }
+  return false;
+}
+
 // GET all coaches
 app.get('/api/coaches', (req, res) => {
   const db = readDb();
@@ -955,11 +978,15 @@ app.get('/api/coaches', (req, res) => {
 
 // POST a new coach
 app.post('/api/coaches', async (req, res) => {
-  const { name, color, pin, isAdmin } = req.body;
+  const { name, color, pin, isAdmin, canCreateSlots } = req.body;
   if (!name) {
     return res.status(400).json({ error: 'Name is required' });
   }
   const db = readDb();
+
+  if ((isAdmin || canCreateSlots) && !isAdminRequest(req, db)) {
+    return res.status(403).json({ error: "Solo l'amministratore può assegnare autorizzazioni." });
+  }
   
   // Clean names
   const cleanName = name.trim();
@@ -970,7 +997,8 @@ app.post('/api/coaches', async (req, res) => {
     name: cleanName,
     color: 'emerald', // Force all coaches to have the same color
     pin: pin || '',
-    isAdmin: !!isAdmin
+    isAdmin: !!isAdmin,
+    canCreateSlots: !!canCreateSlots
   };
   db.coaches.push(newCoach);
 
@@ -1012,18 +1040,24 @@ app.post('/api/coaches', async (req, res) => {
 // PUT (edit) a coach
 app.put('/api/coaches/:id', async (req, res) => {
   const { id } = req.params;
-  const { name, color, pin, isAdmin, phone, email, sponsorName, status, acceptedRules } = req.body;
+  const { name, color, pin, isAdmin, canCreateSlots, phone, email, sponsorName, status, acceptedRules } = req.body;
   
   const db = readDb();
   const coachIdx = db.coaches.findIndex(c => c.id === id);
   if (coachIdx === -1) {
     return res.status(404).json({ error: 'Coach non trovato' });
   }
+
+  // Only Admin can grant or revoke admin/slot-creation privileges
+  if ((isAdmin !== undefined || canCreateSlots !== undefined) && !isAdminRequest(req, db)) {
+    return res.status(403).json({ error: "Solo l'amministratore può modificare le autorizzazioni dei profili." });
+  }
   
   if (name !== undefined) db.coaches[coachIdx].name = name;
   if (color !== undefined) db.coaches[coachIdx].color = color;
   if (pin !== undefined) db.coaches[coachIdx].pin = pin;
-  if (isAdmin !== undefined) db.coaches[coachIdx].isAdmin = isAdmin;
+  if (isAdmin !== undefined) db.coaches[coachIdx].isAdmin = !!isAdmin;
+  if (canCreateSlots !== undefined) db.coaches[coachIdx].canCreateSlots = !!canCreateSlots;
   if (phone !== undefined) db.coaches[coachIdx].phone = phone;
   if (email !== undefined) db.coaches[coachIdx].email = email;
   if (sponsorName !== undefined) db.coaches[coachIdx].sponsorName = sponsorName;
@@ -1501,13 +1535,22 @@ app.get('/api/slots', (req, res) => {
   res.json(db.slots);
 });
 
-// POST a custom slot (weekly flexible slots)
+// POST a custom slot (weekly flexible slots) — Admin OR coach authorized with canCreateSlots
 app.post('/api/slots', async (req, res) => {
   const { treatmentType, date, time, slotType } = req.body;
   if (!treatmentType || !date || !time) {
     return res.status(400).json({ error: 'Missing slot details' });
   }
+  if (treatmentType !== 'viso' && treatmentType !== 'corpo') {
+    return res.status(400).json({ error: 'Tipo trattamento non valido' });
+  }
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) {
+    return res.status(400).json({ error: 'Formato data o orario non valido' });
+  }
   const db = readDb();
+  if (!canCreateSlotsRequest(req, db)) {
+    return res.status(403).json({ error: 'Non hai l\'autorizzazione per inserire nuovi turni di prenotazione.' });
+  }
   if (!db.slots) db.slots = [];
   if (!db.disabledSlots) db.disabledSlots = [];
 
@@ -1538,25 +1581,28 @@ app.post('/api/slots', async (req, res) => {
   res.json(newSlot);
 });
 
-// POST batch create slots for a day
+// POST batch create slots for a day — Admin OR coach authorized with canCreateSlots
 app.post('/api/slots/batch', async (req, res) => {
   const { slots } = req.body;
-  if (!Array.isArray(slots) || slots.length === 0) {
-    return res.status(400).json({ error: 'Nessun turno specificato nella richiesta.' });
+  if (!Array.isArray(slots) || slots.length === 0 || slots.length > 50) {
+    return res.status(400).json({ error: 'Richiesta turni non valida.' });
   }
 
   const db = readDb();
+  if (!canCreateSlotsRequest(req, db)) {
+    return res.status(403).json({ error: 'Non hai l\'autorizzazione per inserire nuovi turni di prenotazione.' });
+  }
   if (!db.slots) db.slots = [];
   if (!db.disabledSlots) db.disabledSlots = [];
 
   const createdOrUpdated: Slot[] = [];
 
   for (const s of slots) {
-    const treatmentType = (s.treatmentType || 'viso') as TreatmentType;
-    const date = s.date;
-    const time = s.time;
+    const treatmentType = s.treatmentType === 'corpo' ? 'corpo' : 'viso';
+    const date = typeof s.date === 'string' ? s.date.trim() : '';
+    const time = typeof s.time === 'string' ? s.time.trim() : '';
     const slotType = s.slotType === 'fisso' ? 'fisso' : 'extra';
-    if (!date || !time) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) continue;
 
     const id = `${treatmentType}_${date}_${time}`;
 
@@ -1585,7 +1631,7 @@ app.post('/api/slots/batch', async (req, res) => {
   res.json({ success: true, count: createdOrUpdated.length, slots: createdOrUpdated });
 });
 
-// PATCH toggle or set slot type (fisso / extra)
+// PATCH toggle or set slot type (fisso / extra) — Admin only
 app.patch('/api/slots/:id/type', async (req, res) => {
   const { id } = req.params;
   const { slotType } = req.body;
@@ -1594,6 +1640,9 @@ app.patch('/api/slots/:id/type', async (req, res) => {
   }
 
   const db = readDb();
+  if (!isAdminRequest(req, db)) {
+    return res.status(403).json({ error: "Solo l'amministratore può modificare la tipologia di un turno." });
+  }
   if (!db.slots) db.slots = [];
   if (!db.disabledSlots) db.disabledSlots = [];
 
@@ -1624,10 +1673,13 @@ app.patch('/api/slots/:id/type', async (req, res) => {
   res.json({ success: true, slot });
 });
 
-// DELETE a slot (custom or disable standard)
+// DELETE a slot (custom or disable standard) — Admin only
 app.delete('/api/slots/:id', async (req, res) => {
   const { id } = req.params;
   const db = readDb();
+  if (!isAdminRequest(req, db)) {
+    return res.status(403).json({ error: "Solo l'amministratore può eliminare un turno." });
+  }
   if (!db.disabledSlots) db.disabledSlots = [];
 
   // Remove from custom slots
@@ -1659,7 +1711,7 @@ app.delete('/api/slots/:id', async (req, res) => {
   res.json({ success: true });
 });
 
-// DELETE all slots for a specific date (both custom and standard)
+// DELETE all slots for a specific date (both custom and standard) — Admin only
 app.delete('/api/slots/day/:date', async (req, res) => {
   const { date } = req.params;
   const targetType = (req.query.treatmentType as string) || 'viso';
@@ -1669,6 +1721,9 @@ app.delete('/api/slots/day/:date', async (req, res) => {
   }
 
   const db = readDb();
+  if (!isAdminRequest(req, db)) {
+    return res.status(403).json({ error: "Solo l'amministratore può rimuovere un'intera giornata di turni." });
+  }
   if (!db.disabledSlots) db.disabledSlots = [];
 
   // Remove custom slots for this date & treatmentType

@@ -6,6 +6,7 @@ export interface Coach {
   color: string; // Tailwind color class suffix, e.g., 'blue', 'emerald', 'purple', 'amber'
   pin?: string; // Optional PIN for security
   isAdmin?: boolean; // Admin privileges
+  canCreateSlots?: boolean; // Delegated permission to insert booking slots only (without full admin rights)
   phone?: string;
   email?: string;
   sponsorName?: string;
